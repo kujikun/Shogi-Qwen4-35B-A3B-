@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>3D将棋 - Three.js Shogi</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#1c2126;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#eee;}
+  canvas{display:block;}
+  #hud{position:absolute;top:10px;left:12px;background:rgba(0,0,0,.55);padding:8px 14px;border-radius:8px;z-index:5;}
+  #hud .title{font-size:18px;font-weight:bold;color:#f0c869;}
+  #hud .status{font-size:13px;margin-top:2px;}
+  #banner{position:absolute;top:10px;left:50%;transform:translateX(-50%);min-width:200px;text-align:center;
+          background:rgba(120,20,20,.85);padding:8px 22px;border-radius:8px;font-weight:bold;display:none;z-index:6;}
+  #toast{position:absolute;top:64px;left:50%;transform:translateX(-50%);background:rgba(20,40,60,.9);
+         padding:6px 18px;border-radius:6px;font-size:13px;display:none;z-index:6;}
+  .hand-panel{position:absolute;top:50%;transform:translateY(-50%);width:138px;background:rgba(0,0,0,.55);
+              border-radius:8px;padding:8px;z-index:5;}
+  .hand-panel.left{left:10px;} .hand-panel.right{right:10px;}
+  .hand-panel h3{margin:0 0 6px;font-size:13px;color:#f0c869;text-align:center;}
+  .hand-panel.active{outline:2px solid #f0c869;box-shadow:0 0 10px rgba(240,200,105,.5);}
+  .hand-note{font-size:10px;color:#aab;margin-top:6px;line-height:1.35;}
+  .hand-item{display:flex;justify-content:space-between;align-items:center;padding:4px 8px;margin:3px 0;
+             background:#3a4148;border-radius:5px;font-size:15px;cursor:pointer;user-select:none;}
+  .hand-item.zero{opacity:.35;cursor:default;}
+  .hand-item.sel{background:#2e7d32;outline:2px solid #8ef58e;}
+  #controls{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);padding:8px;border-radius:8px;
+            display:flex;flex-wrap:wrap;gap:6px;max-width:560px;align-items:center;font-size:12px;z-index:5;}
+  #controls button{background:#455a70;color:#fff;border:0;border-radius:5px;padding:6px 10px;cursor:pointer;font-size:12px;}
+  #controls button:hover{background:#5a7794;}
+  #controls button.on{background:#2e7d32;}
+  #controls select{background:#455a70;color:#fff;border:0;border-radius:5px;padding:5px;font-size:12px;}
+  #logWrap{position:absolute;right:10px;bottom:10px;width:235px;background:rgba(0,0,0,.55);border-radius:8px;padding:8px;z-index:5;}
+  #logWrap h3{margin:0 0 4px;font-size:13px;color:#f0c869;}
+  #logList{max-height:150px;overflow-y:auto;font-size:13px;line-height:1.5;}
+  #logList .mv{border-bottom:1px dotted #444;padding:1px 2px;}
+  .modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5);z-index:20;}
+  .modal .box{background:#2c343c;border:2px solid #f0c869;border-radius:10px;padding:18px 26px;text-align:center;max-width:560px;}
+  #promoModal button{margin:10px 8px 0;padding:8px 22px;font-size:15px;border:0;border-radius:6px;cursor:pointer;}
+  #btnPromote{background:#b3541e;color:#fff;} #btnNoPromote{background:#55606b;color:#fff;}
+  #rulesModal .box{text-align:left;max-height:80vh;overflow-y:auto;}
+  #rulesModal h3{margin:0 0 8px;color:#f0c869;text-align:center;}
+  #rulesModal li{margin:6px 0;font-size:13px;line-height:1.55;}
+  #btnRulesClose{display:block;margin:12px auto 0;padding:7px 26px;border:0;border-radius:6px;background:#455a70;color:#fff;cursor:pointer;}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="hud">
+  <div class="title" data-i18n="appTitle">3D将棋</div>
+  <div class="status"><span data-i18n="turn">手番</span>: <span id="turnLabel">先手</span> ／ <span data-i18n="moves">手数</span>: <span id="moveLabel">0</span></div>
+  <div class="status"><span data-i18n="clocks">持ち時間</span>: <span id="clockLabel">—</span></div>
+</div>
+<div id="banner"></div>
+<div id="toast"></div>
+
+<div class="hand-panel left" id="panelSente">
+  <h3 data-i18n="panelSente">先手の持ち駒</h3>
+  <div id="handListSente"></div>
+  <div class="hand-note" data-i18n="handNote">※成駒を取っても元の駒種（歩・銀・角・飛）で打ちます</div>
+</div>
+<div class="hand-panel right" id="panelGote">
+  <h3 data-i18n="panelGote">後手の持ち駒</h3>
+  <div id="handListGote"></div>
+  <div class="hand-note" data-i18n="handNote">※成駒を取っても元の駒種（歩・銀・角・飛）で打ちます</div>
+</div>
+
+<div id="controls">
+  <select id="langSelect">
+    <option value="ja">日本語</option>
+    <option value="en">English</option>
+    <option value="zh">中文</option>
+  </select>
+  <select id="modeSelect">
+    <option value="human" data-i18n="modeHuman">2人対戦</option>
+    <option value="ai" data-i18n="modeAI">人間(先手) vs AI(後手)</option>
+  </select>
+  <select id="timeSelect">
+    <option value="none" data-i18n="timeNone">時間制なし</option>
+    <option value="quick" data-i18n="timeQuick">5分+15秒/手</option>
+    <option value="long" data-i18n="timeLong">10分+30秒/手</option>
+  </select>
+  <button id="btnRestart" data-i18n="btnRestart">再局</button>
+  <button id="btnUndo" data-i18n="btnUndo">待った</button>
+  <button id="btnAuto">自動成り: OFF</button>
+  <button id="btnCam" data-i18n="btnCam">カメラリセット</button>
+  <button id="btnFlip" data-i18n="btnFlip">盤の向き反転</button>
+  <button id="btnShot" data-i18n="btnShot">盤面PNG保存</button>
+  <button id="btnExport" data-i18n="btnExport">棋譜出力</button>
+  <button id="btnRules" data-i18n="btnRules">ルール</button>
+  <label><input type="checkbox" id="chkFlip" checked> <span data-i18n="autoFlip">手番で自動反転</span></label>
+</div>
+
+<div id="logWrap">
+  <h3 data-i18n="kifu">棋譜</h3>
+  <div id="logList"></div>
+</div>
+
+<div id="promoModal" class="modal">
+  <div class="box">
+    <div style="font-size:16px;" data-i18n="promoQ">駒を成りますか？</div>
+    <button id="btnPromote" data-i18n="promote">成る</button>
+    <button id="btnNoPromote" data-i18n="notPromote">成らない</button>
+  </div>
+</div>
+
+<div id="rulesModal" class="modal">
+  <div class="box">
+    <h3 data-i18n="rulesT">将棋ルール</h3>
+    <div id="rulesBody"></div>
+    <button id="btnRulesClose" data-i18n="rulesClose">閉じる</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ===== 緊急デバッグ: エラー時にバナー表示 ===== */
+window.addEventListener('error', (e) => {
+  console.error('実行時エラー:', e.message);
+  const b = document.getElementById('banner');
+  if (b) { b.textContent = 'Error: ' + e.message; b.style.display = 'block'; }
+});
+
+/* =====================================================================
+ * 多言語化（i18n）: 辞書 + t() でキー参照、{x} プレースホルダ置換
+ * ===================================================================== */
+let LANG = 'ja';
+const I18N = {
+  ja: {
+    appTitle:'3D将棋', turn:'手番', moves:'手数', clocks:'持ち時間',
+    sideSente:'先手', sideGote:'後手',
+    panelSente:'先手の持ち駒', panelGote:'後手の持ち駒',
+    handNote:'※成駒を取っても元の駒種（歩・銀・角・飛）で打ちます',
+    modeHuman:'2人対戦', modeAI:'人間(先手) vs AI(後手)',
+    timeNone:'時間制なし', timeQuick:'5分+15秒/手', timeLong:'10分+30秒/手',
+    btnRestart:'再局', btnUndo:'待った', btnCam:'カメラリセット', btnFlip:'盤の向き反転',
+    btnShot:'盤面PNG保存', btnExport:'棋譜出力', btnRules:'ルール',
+    btnAuto:'自動成り: {state}', on:'ON', off:'OFF', autoFlip:'手番で自動反転',
+    kifu:'棋譜', promoQ:'駒を成りますか？', promote:'成る', notPromote:'成らない',
+    bCheck:'王手！ {side}は王手を受けろ', bMate:'詰み！ {side}の勝ち',
+    bDraw:'千日手（同形反復）— 引き分け', bTimeout:'時間切れ！ {side}の勝ち', bAI:'AI 思考中…',
+    tCapture:'{who}が {piece} を取り、{base}として持ち駒に', tNotTurn:'{side}の番ではありません',
+    rulesT:'将棋ルール', rulesClose:'閉じる',
+    rulesHTML:`<ul>
+<li>目標: 相手の玉を詰むこと。取った駒は自分の「持ち駒」となり、盤上に打ち直せる（打ち歩）。</li>
+<li>移動: 歩・香=前方一直線／桂=2目前／銀=前3方向＋後左右／金・と金=6方向／角=斜め／飛=縦横／玉=8方向。</li>
+<li>成り: 自玉から見て相手側3段目に移動・在留中は成れる（後退不可）。歩・香・桂が最奥段到达時は強制成り。</li>
+<li>成駒: 歩・香・桂→と金／銀→成銀（玉同型）／角→馬／飛→竜。</li>
+<li>持ち駒: 成駒を取ると元の駒種（と金→歩・成銀→銀・馬→角・竜→飛）で打てる。</li>
+<li>反則: 二歩（同筋に歩2枚）と打ち歩詰めは禁止。</li>
+<li>操作: 駒クリックで選択→ハイライトマスへ着手。ホバーで進路表示（自駒=青・敵駒=橙）。</li>
+</ul>`,
+  },
+  en: {
+    appTitle:'3D Shogi', turn:'Turn', moves:'Move', clocks:'Clock',
+    sideSente:'Sente (First)', sideGote:'Gote (Second)',
+    panelSente:'Sente captured pieces', panelGote:'Gote captured pieces',
+    handNote:'*Promoted pieces revert to their base type when captured (P/G/B/R)',
+    modeHuman:'2 Players', modeAI:'Human (Sente) vs AI (Gote)',
+    timeNone:'No clock', timeQuick:'5 min + 15s/move', timeLong:'10 min + 30s/move',
+    btnRestart:'Restart', btnUndo:'Undo', btnCam:'Reset camera', btnFlip:'Flip board',
+    btnShot:'Save PNG', btnExport:'Export record', btnRules:'Rules',
+    btnAuto:'Auto-promote: {state}', on:'ON', off:'OFF', autoFlip:'Auto-flip per turn',
+    kifu:'Record', promoQ:'Promote this piece?', promote:'Promote', notPromote:'Keep',
+    bCheck:'Check! {side} must respond', bMate:'Checkmate! {side} wins',
+    bDraw:'Sennichite (repetition) — draw', bTimeout:'Timeout! {side} wins', bAI:'AI thinking…',
+    tCapture:'{who} captured {piece} as {base}', tNotTurn:'Not {side}\'s turn',
+    rulesT:'Shogi Rules', rulesClose:'Close',
+    rulesHTML:`<ul>
+<li>Goal: checkmate the enemy king. Captured pieces become your drops.</li>
+<li>Movement: Pawn/Lance=straight ahead; Knight=2 forward; Silver=3 front + 2 rear diagonals; Gold=6 dirs; Bishop=diagonals; Rook=orthogonals; King=all 8.</li>
+<li>Promotion: allowed in the last 3 ranks; pawns/lances/knights reaching the last rank must promote.</li>
+<li>Promoted: P/L/N→Tokin, S→Narigin (king moves), B→Dragon-horse style, R→Dragon style.</li>
+<li>Captured promoted pieces revert: Tokin→Pawn, Narigin→Silver, etc.</li>
+<li>Forbidden: two pawns on one file; pawn-move checkmate.</li>
+<li>Controls: click a piece then a highlighted cell. Hover shows moves (own=blue, enemy=orange).</li>
+</ul>`,
+  },
+  zh: {
+    appTitle:'3D将棋', turn:'回合', moves:'手数', clocks:'时间',
+    sideSente:'先手', sideGote:'后手',
+    panelSente:'先手持驹', panelGote:'后手持驹',
+    handNote:'※成驹被吃后按原棋子种类（步·银·角·飞）打入',
+    modeHuman:'双人对战', modeAI:'人类(先手) vs AI(后手)',
+    timeNone:'无时间限制', timeQuick:'5分钟+每手15秒', timeLong:'10分钟+每手30秒',
+    btnRestart:'重新开局', btnUndo:'悔棋', btnCam:'重置视角', btnFlip:'翻转棋盘',
+    btnShot:'保存棋盘图', btnExport:'导出棋谱', btnRules:'规则',
+    btnAuto:'自动成驹: {state}', on:'开', off:'关', autoFlip:'每回合自动翻转',
+    kifu:'棋谱', promoQ:'是否成驹？', promote:'成驹', notPromote:'不成',
+    bCheck:'王手！{side}须应对', bMate:'詰み！{side}获胜',
+    bDraw:'千日手（同形重复）— 平局', bTimeout:'超时！{side}获胜', bAI:'AI 思考中…',
+    tCapture:'{who} 吃了 {piece}，作为 {base} 持有', tNotTurn:'现在不是{side}的回合',
+    rulesT:'将棋规则', rulesClose:'关闭',
+    rulesHTML:`<ul>
+<li>目标: 将死对方玉将。吃到的棋子成为自己的持驹，可打入棋盘（打步）。</li>
+<li>走法: 步·香=前方直线／桂=前2跳／银=前3向+后2斜／金=6向／角=斜线／飞=直线／玉=8向。</li>
+<li>成驹: 进入对方3段区域可成驹；步·香·桂到达底线强制成驹。</li>
+<li>成驹: 步·香·桂→と金／银→成银（同玉走法）／角→马／飞→龙。</li>
+<li>持驹: 成驹被吃后按原种类回归（と金→步·成银→银·马→角·龙→飞）。</li>
+<li>禁手: 同列两步（二步）与打步诘禁止。</li>
+<li>操作: 点击棋子选择→点击高亮格落子。悬停显示走法（己方=蓝·敌方=橙）。</li>
+</ul>`,
+  },
+};
+
+/**
+ * 翻訳文字列を取得する（{x} プレースホルダを params で置換）。
+ * @param {string} key 辞書キー
+ * @param {object} params 置換パラメータ
+ * @returns {string}
+ */
+function t(key, params = {}) {
+  const dict = I18N[LANG] || I18N.ja;
+  let s = dict[key] !== undefined ? dict[key] : (I18N.ja[key] !== undefined ? I18N.ja[key] : key);
+  for (const k in params) s = s.split('{' + k + '}').join(params[k]);
+  return s;
+}
+
+/* =====================================================================
+ * 定数・ユーティリティ
+ * ===================================================================== */
+const SENTE = 0, GOTE = 1;
+const CFG = {
+  CELL: 1.0, LIFT: 0.35, PIECE_DEPTH: 0.20, BEVEL: 0.04,
+  KANJI_Y: 0.30, KANJI_SIZE: 0.50,
+  COLOR_PIECE: 0xeecf9a, COLOR_PIECE_PROMO: 0xe0a266,
+  MARK_MOVE: 0x33cc66, MARK_CAPTURE: 0xe05544, MARK_SELECT: 0xf0c869,
+  MARK_HOVER: 0x55aadd, MARK_HOVER_CAPTURE: 0x88ccee,
+  MARK_OPP: 0xe8913d, MARK_OPP_CAPTURE: 0xf2c078, // 敵駒ホバー用（橙）
+  VALUES: { P:1, L:3, N:3, S:4, G:5, B:8, R:10, K:0 },
+  PROMO_BONUS: 2, DRINK: 36,
+  TRAY_X: { 0: -6.4, 1: 6.4 }, // 駒台X座標（先手=左, 後手=右）
+};
+const KANJI = { K:'玉', R:'飛', B:'角', G:'金', S:'銀', N:'桂', L:'香', P:'歩' };
+const PROMO_KANJI = { P:'と', L:'と', N:'と', S:'成', B:'馬', R:'竜' };
+const NUM_F = ['１','２','３','４','５','６','７','８','９'];
+const NUM_J = ['一','二','三','四','五','六','七','八','九'];
+const HAND_ORDER = ['P','L','N','S','G','B','R'];
+/** 時間制モード定義 */
+const TIME_MODES = { none: null, quick: { total: 300, byoyomi: 15 }, long: { total: 600, byoyomi: 30 } };
+
+/**
+ * 平手の初期配置を生成する。
+ * @returns {Array<Array<object|null>>} 9x9盤面（駒 {t,o,pr}）
+ */
+function createInitialBoard() {
+  const b = Array.from({ length: 9 }, () => Array(9).fill(null));
+  const back = ['L','N','S','G','K','G','S','N','L'];
+  for (let c = 0; c < 9; c++) {
+    b[0][c] = { t: back[c], o: GOTE, pr: false };
+    b[8][c] = { t: back[c], o: SENTE, pr: false };
+  }
+  b[7][1] = { t:'R', o:SENTE, pr:false }; b[7][7] = { t:'B', o:SENTE, pr:false };
+  b[1][7] = { t:'R', o:GOTE,  pr:false }; b[1][1] = { t:'B', o:GOTE,  pr:false };
+  for (let c = 0; c < 9; c++) {
+    b[6][c] = { t:'P', o:SENTE, pr:false };
+    b[2][c] = { t:'P', o:GOTE,  pr:false };
+  }
+  return b;
+}
+
+/**
+ * 木目調 CanvasTexture を生成する。
+ * @returns {THREE.CanvasTexture}
+ */
+function makeWoodTexture() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#c8924b'; g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = '#a3703a'; g.globalAlpha = 0.4;
+  for (let i = 0; i < 46; i++) {
+    g.beginPath();
+    const y0 = Math.random() * 512;
+    g.moveTo(0, y0);
+    for (let x = 0; x <= 512; x += 32) g.lineTo(x, y0 + Math.sin(x * 0.02 + i) * 5);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const _kanjiCache = new Map();
+/**
+ * 漢字1文字の透明CanvasTextureを返す（キャッシュ付き）。
+ * @param {string} ch 文字
+ * @param {boolean} small 成駒表記か
+ * @returns {THREE.CanvasTexture}
+ */
+function getKanjiTexture(ch, small) {
+  const key = ch + (small ? '_s' : '');
+  if (_kanjiCache.has(key)) return _kanjiCache.get(key);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const g = cv.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = small ? '#7c1d0d' : '#231710';
+  g.font = small ? 'bold 130px "Yu Mincho","MS Mincho",serif' : 'bold 170px "Yu Mincho","MS Mincho",serif';
+  g.fillText(ch, 128, 136);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _kanjiCache.set(key, tex);
+  return tex;
+}
+
+const _textCache = new Map();
+/**
+ * 複数文字ラベルの透明CanvasTextureを返す（キャッシュ付き）。
+ * @param {string} text 文字列
+ * @param {string} color 文字色
+ * @returns {THREE.CanvasTexture}
+ */
+function getTextTexture(text, color = '#3a2a16') {
+  const key = text + '|' + color;
+  if (_textCache.has(key)) return _textCache.get(key);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = color;
+  g.font = 'bold 68px "Yu Mincho","MS Mincho",serif';
+  g.fillText(text, 128, 68);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _textCache.set(key, tex);
+  return tex;
+}
+
+/* =====================================================================
+ * GameState: 盤面・手番・持ち駒・手数
+ * ===================================================================== */
+class GameState {
+  constructor() {
+    this.board = createInitialBoard();
+    this.turn = SENTE;
+    this.hands = [
+      { P:0, L:0, N:0, S:0, G:0, B:0, R:0 },
+      { P:0, L:0, N:0, S:0, G:0, B:0, R:0 },
+    ];
+    this.moveCount = 0;
+  }
+  /** @returns {GameState} ディープコピー */
+  clone() {
+    const s = new GameState();
+    s.board = this.board.map(row => row.map(p => (p ? { t:p.t, o:p.o, pr:p.pr } : null)));
+    s.turn = this.turn;
+    s.hands = this.hands.map(h => ({ ...h }));
+    s.moveCount = this.moveCount;
+    return s;
+  }
+  /** @returns {string} 千日手判定用局面キー */
+  positionKey() {
+    let s = '';
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = this.board[r][c];
+      s += p ? (p.pr ? p.t.toLowerCase() : p.t) + (p.o === SENTE ? '+' : '-') : '.';
+    }
+    return s + this.turn + this.hands.map(h => HAND_ORDER.map(x => h[x]).join('')).join('|');
+  }
+}
+
+/* =====================================================================
+ * Rules: 合法手・王手・詰み・二歩・打ち歩詰め（描画と完全分離）
+ * ===================================================================== */
+class Rules {
+  constructor() {}
+
+  /** @param {number} o 手番 @returns {number} 前方方向 */
+  static fwd(o) { return o === SENTE ? -1 : 1; }
+  /** @param {number} r @param {number} o @returns {boolean} 成れる区域か */
+  static inZone(r, o) { return o === SENTE ? r <= 2 : r >= 6; }
+  /** @param {object} p @param {number} tr @returns {boolean} 強制成りか */
+  static forcedPromo(p, tr) {
+    return ['P','L','N'].includes(p.t) && tr === (p.o === SENTE ? 0 : 8);
+  }
+  /**
+   * ★修正版: 駒オブジェクトを受け取り、持ち駒に入れる元の駒種を返す。
+   *   未成(pr=false)は元の駒種のまま（桂→桂・香→香）。
+   *   成駒は と金/と香/と桂→歩、成銀→銀、馬→角、竜→飛。
+   * @param {object} p 駒 {t,o,pr}
+   * @returns {string|null} 打ち駒種
+   */
+  static dePro(p) {
+    if (!p) return null;
+    if (!p.pr) return p.t;
+    if (p.t === 'P' || p.t === 'L' || p.t === 'N') return 'P';
+    return p.t;
+  }
+
+  /**
+   * 指定駒の疑似合法手を列挙する。
+   * @param {Array} board @param {number} r @param {number} c
+   * @returns {Array<object>} 移動リスト
+   */
+  pseudoAt(board, r, c) {
+    const p = board[r][c];
+    if (!p) return [];
+    const o = p.o, f = Rules.fwd(o);
+    const res = [];
+    const inB = (rr, cc) => rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8;
+    const add = (rr, cc) => {
+      if (!inB(rr, cc)) return;
+      const q = board[rr][cc];
+      if (!q || q.o !== o) res.push({ fr:r, fc:c, tr:rr, tc:cc });
+    };
+    const slide = (dirs) => {
+      for (const [dr, dc] of dirs) {
+        let rr = r + dr, cc = c + dc;
+        while (inB(rr, cc) && !board[rr][cc]) { res.push({ fr:r, fc:c, tr:rr, tc:cc }); rr += dr; cc += dc; }
+        if (inB(rr, cc) && board[rr][cc].o !== o) res.push({ fr:r, fc:c, tr:rr, tc:cc });
+      }
+    };
+    const GOLD = [[f,-1],[f,0],[f,1],[0,-1],[0,1],[-f,0]];
+    const DIAG = [[-1,-1],[-1,1],[1,-1],[1,1]];
+    const ORTH = [[-1,0],[1,0],[0,-1],[0,1]];
+    if (p.pr) {
+      if (p.t === 'B') { slide(DIAG); [[f,0],[-f,0],[0,-1],[0,1]].forEach(d => add(r+d[0], c+d[1])); }
+      else if (p.t === 'R') { slide(ORTH); DIAG.forEach(d => add(r+d[0], c+d[1])); }
+      else { GOLD.forEach(d => add(r+d[0], c+d[1])); }
+      return res;
+    }
+    switch (p.t) {
+      case 'P': add(r+f, c); break;
+      case 'L': {
+        let rr = r + f;
+        while (inB(rr, c) && !board[rr][c]) { res.push({ fr:r, fc:c, tr:rr, tc:c }); rr += f; }
+        if (inB(rr, c) && board[rr][c].o !== o) res.push({ fr:r, fc:c, tr:rr, tc:c });
+        break;
+      }
+      case 'N': add(r+2*f, c-1); add(r+2*f, c+1); break;
+      case 'S':
+        add(r+f,c-1); add(r+f,c); add(r+f,c+1);
+        add(r-f,c-1); add(r-f,c+1); break;
+      case 'G': GOLD.forEach(d => add(r+d[0], c+d[1])); break;
+      case 'B': slide(DIAG); break;
+      case 'R': slide(ORTH); break;
+      case 'K': [...DIAG, ...ORTH].forEach(d => add(r+d[0], c+d[1])); break;
+      default: break;
+    }
+    return res;
+  }
+
+  /**
+   * 駒 t を打てるマスを列挙する。
+   * @param {Array} board @param {number} o @param {string} t
+   * @returns {Array<{r:number,c:number}>}
+   */
+  dropSquares(board, o, t) {
+    const res = [];
+    const last = o === SENTE ? 8 : 0, last2 = o === SENTE ? 7 : 1;
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      if (board[r][c]) continue;
+      if (r === last) continue;
+      if ((t === 'N' || t === 'S') && r === last2) continue;
+      res.push({ r, c });
+    }
+    return res;
+  }
+
+  /**
+   * 玉の位置を探す。
+   * @param {Array} board @param {number} o
+   * @returns {{r:number,c:number}|null}
+   */
+  findKing(board, o) {
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = board[r][c];
+      if (p && p.t === 'K' && p.o === o) return { r, c };
+    }
+    return null;
+  }
+
+  /**
+   * (r,c) が by に攻撃されているか。
+   * @param {Array} board @param {number} r @param {number} c @param {number} by
+   * @returns {boolean}
+   */
+  isAttackedBy(board, r, c, by) {
+    for (let rr = 0; rr < 9; rr++) for (let cc = 0; cc < 9; cc++) {
+      const p = board[rr][cc];
+      if (!p || p.o !== by) continue;
+      for (const m of this.pseudoAt(board, rr, cc)) if (m.tr === r && m.tc === c) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 手を適用した新 GameState を返す。
+   * ★取り駒は「取った側(s.turn)」の持ち駒へ、駒種は dePro(駒) で決定。
+   * ★既成駒は pr を引き継ぐ。
+   * @param {GameState} state @param {object} mv @param {boolean} promo
+   * @returns {GameState}
+   */
+  applyMove(state, mv, promo) {
+    const s = state.clone();
+    if (mv.drop) {
+      s.hands[s.turn][mv.drop.t]--;
+      s.board[mv.tr][mv.tc] = { t: mv.drop.t, o: s.turn, pr: false };
+    } else {
+      const p = s.board[mv.fr][mv.fc];
+      s.board[mv.fr][mv.fc] = null;
+      const cap = s.board[mv.tr][mv.tc];
+      if (cap) s.hands[s.turn][Rules.dePro(cap)]++;
+      const pr = p.pr ? true : !!(promo || Rules.forcedPromo(p, mv.tr));
+      s.board[mv.tr][mv.tc] = { t: p.t, o: p.o, pr };
+    }
+    s.turn = 1 - s.turn;
+    s.moveCount++;
+    return s;
+  }
+
+  /**
+   * その手が成れるか。
+   * @param {GameState} state @param {object} mv
+   * @returns {boolean}
+   */
+  canPromoteMove(state, mv) {
+    if (mv.drop) return false;
+    const p = state.board[mv.fr][mv.fc];
+    if (!p || p.pr) return false;
+    if (!['P','L','N','S','B','R'].includes(p.t)) return false;
+    const f = Rules.fwd(p.o);
+    if ((mv.tr - mv.fr) * f <= 0) return false;
+    return Rules.inZone(mv.fr, p.o) || Rules.inZone(mv.tr, p.o);
+  }
+
+  /**
+   * 指定駒の「実合法手」（自玉王手回避考虑・手番所有権チェック付き）。
+   * @param {GameState} state @param {number} r @param {number} c
+   * @returns {Array<object>}
+   */
+  legalMovesFrom(state, r, c) {
+    const out = [];
+    const p = state.board[r][c];
+    if (!p || p.o !== state.turn) return out;
+    for (const mv of this.pseudoAt(state.board, r, c)) {
+      const s2 = this.applyMove(state, mv, false);
+      const k = this.findKing(s2.board, p.o);
+      if (k && !this.isAttackedBy(s2.board, k.r, k.c, 1 - p.o)) out.push(mv);
+    }
+    return out;
+  }
+
+  /**
+   * ★新規: 任意の駒の「進路プレビュー」用手を列挙する（所有権を問わず、
+   *   その駒主の玉の安全を考虑）。敵駒ホバー表示に使用。
+   * @param {GameState} state @param {number} r @param {number} c
+   * @returns {Array<object>}
+   */
+  previewMoves(state, r, c) {
+    const p = state.board[r][c];
+    if (!p) return [];
+    const out = [];
+    for (const mv of this.pseudoAt(state.board, r, c)) {
+      const s2 = this.applyMove(state, mv, false);
+      const k = this.findKing(s2.board, p.o);
+      if (k && !this.isAttackedBy(s2.board, k.r, k.c, 1 - p.o)) out.push(mv);
+    }
+    return out;
+  }
+
+  /**
+   * 駒 t を打つ実合法手（二歩・打ち歩詰め考虑）。
+   * @param {GameState} state @param {number} o @param {string} t
+   * @returns {Array<object>}
+   */
+  legalDrops(state, o, t) {
+    const res = [];
+    if ((state.hands[o][t] || 0) <= 0) return res;
+    for (const sq of this.dropSquares(state.board, o, t)) {
+      const mv = { drop: { t }, tr: sq.r, tc: sq.c };
+      if (t === 'P') {
+        let two = false;
+        for (let r = 0; r < 9; r++) {
+          const p = state.board[r][sq.c];
+          if (p && p.t === 'P' && p.o === o) { two = true; break; }
+        }
+        if (two) continue;
+        const s2 = this.applyMove(state, mv, false);
+        const ko = this.findKing(s2.board, 1 - o);
+        if (ko && this.isAttackedBy(s2.board, ko.r, ko.c, o) && !this.hasAnyReply(s2)) continue;
+      }
+      res.push(mv);
+    }
+    return res;
+  }
+
+  /**
+   * 手番側が反撃可能か。
+   * @param {GameState} state @returns {boolean}
+   */
+  hasAnyReply(state) {
+    const o = state.turn;
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = state.board[r][c];
+      if (!p || p.o !== o) continue;
+      for (const mv of this.pseudoAt(state.board, r, c)) {
+        const s2 = this.applyMove(state, mv, false);
+        const k = this.findKing(s2.board, o);
+        if (k && !this.isAttackedBy(s2.board, k.r, k.c, 1 - o)) return true;
+      }
+    }
+    for (const tp of HAND_ORDER) {
+      if ((state.hands[o][tp] || 0) <= 0) continue;
+      for (const sq of this.dropSquares(state.board, o, tp)) {
+        const s2 = this.applyMove(state, { drop:{ t:tp }, tr:sq.r, tc:sq.c }, false);
+        const k = this.findKing(s2.board, o);
+        if (k && !this.isAttackedBy(s2.board, k.r, k.c, 1 - o)) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 手番側が王手か。
+   * @param {GameState} state @returns {boolean}
+   */
+  isInCheck(state) {
+    const k = this.findKing(state.board, state.turn);
+    if (!k) return false;
+    return this.isAttackedBy(state.board, k.r, k.c, 1 - state.turn);
+  }
+
+  /**
+   * AI用: 手番側の全疑似手。
+   * @param {GameState} state @returns {Array<object>}
+   */
+  pseudoAll(state) {
+    const o = state.turn, res = [];
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = state.board[r][c];
+      if (p && p.o === o) res.push(...this.pseudoAt(state.board, r, c));
+    }
+    for (const tp of HAND_ORDER) {
+      if ((state.hands[o][tp] || 0) <= 0) continue;
+      for (const sq of this.dropSquares(state.board, o, tp)) res.push({ drop:{ t:tp }, tr:sq.r, tc:sq.c });
+    }
+    return res;
+  }
+
+  /**
+   * AI用: 全実合法手。
+   * @param {GameState} state @returns {Array<{mv:object}>}
+   */
+  legalMovesFromAll(state) {
+    const res = [];
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = state.board[r][c];
+      if (p && p.o === state.turn) for (const mv of this.legalMovesFrom(state, r, c)) res.push({ mv });
+    }
+    for (const tp of HAND_ORDER) {
+      if ((state.hands[state.turn][tp] || 0) <= 0) continue;
+      for (const mv of this.legalDrops(state, state.turn, tp)) res.push({ mv });
+    }
+    return res;
+  }
+
+  /**
+   * 棋譜表記を生成（例「７六歩」「３三角成」）。
+   * @param {GameState} state @param {object} mv @param {boolean} promo
+   * @returns {string}
+   */
+  moveNotation(state, mv, promo) {
+    const rank = 9 - mv.tr, file = 9 - mv.tc;
+    const head = NUM_F[file - 1] + NUM_J[rank - 1];
+    if (mv.drop) return `${head}${KANJI[mv.drop.t]}打`;
+    const p = state.board[mv.fr][mv.fc];
+    const nm = p.pr ? PROMO_KANJI[p.t] : KANJI[p.t];
+    const willPromo = promo || Rules.forcedPromo(p, mv.tr);
+    let s = head + (willPromo ? nm + '成' : nm);
+    const cap = state.board[mv.tr][mv.tc];
+    if (cap) s += `(${NUM_F[8 - mv.fc]}${NUM_J[8 - mv.fr]}取)`;
+    return s;
+  }
+}
+
+/* =====================================================================
+ * Board3D: 盤・駒台（持ち駒实体表示）・駒メッシュ
+ * ===================================================================== */
+class Board3D {
+  /** @param {THREE.Group} group 盤グループ */
+  constructor(group) {
+    this.group = group;
+    this.pieceRoot = new THREE.Group();
+    this.markerRoot = new THREE.Group();
+    this.trayRoot = new THREE.Group();
+    group.add(this.pieceRoot, this.markerRoot, this.trayRoot);
+    this.pieceGeo = this.buildPieceGeometry();
+  }
+
+  /**
+   * 駒の五角形断面ExtrudeGeometryを生成する。
+   * @returns {THREE.ExtrudeGeometry}
+   */
+  buildPieceGeometry() {
+    const s = new THREE.Shape();
+    const w = 0.36, back = -0.40, shoulderY = 0.05, sw = 0.30, tip = 0.46;
+    s.moveTo(-w, back); s.lineTo(w, back);
+    s.lineTo(sw, shoulderY); s.lineTo(0, tip); s.lineTo(-sw, shoulderY);
+    s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, {
+      depth: CFG.PIECE_DEPTH, bevelEnabled: true,
+      bevelThickness: CFG.BEVEL, bevelSize: CFG.BEVEL, bevelSegments: 2,
+    });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, CFG.BEVEL + 0.005, 0);
+    return geo;
+  }
+
+  /**
+   * 盤座標→3D座標。
+   * @param {number} r @param {number} c @returns {THREE.Vector3}
+   */
+  cellToWorld(r, c) {
+    return new THREE.Vector3((c - 4) * CFG.CELL, 0, (r - 4) * CFG.CELL);
+  }
+
+  /** 盤板・線・駒台を生成する。 */
+  buildStatic() {
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(10.6, 0.4, 10.6),
+      new THREE.MeshStandardMaterial({ map: makeWoodTexture(), roughness: 0.65, metalness: 0.02 })
+    );
+    plate.position.y = -0.2; plate.receiveShadow = true;
+    this.group.add(plate);
+
+    const pts = [];
+    for (let i = 0; i <= 9; i++) {
+      const v = (i - 4.5) * CFG.CELL;
+      pts.push(-4.5, 0.002, v, 4.5, 0.002, v);
+      pts.push(v, 0.002, -4.5, v, 0.002, 4.5);
+    }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    this.group.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2b2016 })));
+
+    const trayMat = new THREE.MeshStandardMaterial({ color: 0x6e4a26, roughness: 0.8 });
+    for (const x of [-6.4, 6.4]) {
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.3, 5.2), trayMat);
+      tray.position.set(x, -0.05, 0);
+      tray.castShadow = true; tray.receiveShadow = true;
+      this.group.add(tray);
+    }
+  }
+
+  /**
+   * 駒1個（本体＋漢字）を生成して配置。
+   * @param {object} p @param {number} r @param {number} c @returns {THREE.Group}
+   */
+  createPieceGroup(p, r, c) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({
+      color: p.pr ? CFG.COLOR_PIECE_PROMO : CFG.COLOR_PIECE, roughness: 0.5, metalness: 0.03,
+    });
+    const body = new THREE.Mesh(this.pieceGeo, mat);
+    body.castShadow = true; body.receiveShadow = true;
+    g.add(body);
+    const ch = p.pr ? PROMO_KANJI[p.t] : KANJI[p.t];
+    const km = new THREE.Mesh(
+      new THREE.PlaneGeometry(CFG.KANJI_SIZE, CFG.KANJI_SIZE),
+      new THREE.MeshBasicMaterial({ map: getKanjiTexture(ch, p.pr), transparent: true, depthWrite: false })
+    );
+    km.rotation.x = -Math.PI / 2;
+    const kg = new THREE.Group(); kg.add(km);
+    kg.position.y = CFG.KANJI_Y;
+    if (p.pr) kg.rotation.y = -Math.PI / 2;
+    g.add(kg);
+    g.position.copy(this.cellToWorld(r, c));
+    if (p.o === GOTE) g.rotation.y = Math.PI;
+    g.userData = { r, c, owner: p.o, mat };
+    return g;
+  }
+
+  /**
+   * 盤上駒をGameStateから同期する。
+   * @param {GameState} state
+   */
+  syncPieces(state) {
+    if (!state || !state.board) { console.error('syncPieces: 無効なGameState'); return; }
+    while (this.pieceRoot.children.length) {
+      const ch = this.pieceRoot.children[0];
+      this.pieceRoot.remove(ch);
+      ch.traverse(o => {
+        if (o.isMesh) {
+          if (o.geometry && o.geometry !== this.pieceGeo) o.geometry.dispose();
+          if (o.material) o.material.dispose();
+        }
+      });
+    }
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = state.board[r][c];
+      if (p) this.pieceRoot.add(this.createPieceGroup(p, r, c));
+    }
+  }
+
+  /**
+   * ★新規: 駒台上に持ち駒を小駒として実体表示する。
+   * @param {GameState} state
+   */
+  syncTrays(state) {
+    while (this.trayRoot.children.length) {
+      const ch = this.trayRoot.children[0];
+      this.trayRoot.remove(ch);
+      ch.traverse(o => {
+        if (o.isMesh) {
+          if (o.geometry && o.geometry !== this.pieceGeo) o.geometry.dispose();
+          if (o.material) o.material.dispose();
+        }
+      });
+    }
+    for (const o of [SENTE, GOTE]) {
+      // ラベル（先手/後手）
+      const label = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.3, 0.55),
+        new THREE.MeshBasicMaterial({ map: getTextTexture(o === SENTE ? '先手' : '後手'), transparent: true, depthWrite: false })
+      );
+      label.rotation.x = -Math.PI / 2;
+      label.position.set(CFG.TRAY_X[o], 0.115, -2.3);
+      this.trayRoot.add(label);
+      // 小駒を縦2列で配置
+      let i = 0;
+      for (const tp of HAND_ORDER) {
+        const n = state.hands[o][tp] || 0;
+        for (let k = 0; k < n; k++) {
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(this.pieceGeo, new THREE.MeshStandardMaterial({ color: CFG.COLOR_PIECE, roughness: 0.6 }));
+          body.scale.setScalar(0.42); body.castShadow = true;
+          g.add(body);
+          const km = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.22, 0.22),
+            new THREE.MeshBasicMaterial({ map: getKanjiTexture(KANJI[tp], false), transparent: true, depthWrite: false })
+          );
+          km.rotation.x = -Math.PI / 2; km.position.y = 0.16;
+          g.add(km);
+          const col = i % 2, row = Math.floor(i / 2);
+          g.position.set(CFG.TRAY_X[o] + (col === 0 ? -0.45 : 0.45), 0.12, -1.7 + row * 0.45);
+          if (o === GOTE) g.rotation.y = Math.PI;
+          this.trayRoot.add(g);
+          i++;
+        }
+      }
+    }
+  }
+
+  /**
+   * 合法手マーカーを再描画する（自ホバー=青/敵ホバー=橙）。
+   * @param {Array<{tr:number,tc:number,capture:boolean,kind:string}>} targets
+   * @param {{r:number,c:number}|null} selCell
+   */
+  showMarkers(targets, selCell) {
+    while (this.markerRoot.children.length) {
+      const m = this.markerRoot.children[0];
+      this.markerRoot.remove(m);
+      m.geometry.dispose(); m.material.dispose();
+    }
+    for (const tg of targets) {
+      const isHover = tg.kind === 'hover';
+      const isOpp = tg.kind === 'hoverOpp';
+      let color, op;
+      if (tg.capture) {
+        color = isOpp ? CFG.MARK_OPP_CAPTURE : (isHover ? CFG.MARK_HOVER_CAPTURE : CFG.MARK_CAPTURE);
+        op = isHover ? 0.55 : (isOpp ? 0.6 : 0.85);
+      } else {
+        color = isOpp ? CFG.MARK_OPP : (isHover ? CFG.MARK_HOVER : CFG.MARK_MOVE);
+        op = isHover ? 0.35 : (isOpp ? 0.4 : 0.5);
+      }
+      const mesh = new THREE.Mesh(
+        tg.capture ? new THREE.RingGeometry(0.34, 0.44, 32) : new THREE.CircleGeometry(0.3, 32),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      const w = this.cellToWorld(tg.tr, tg.tc);
+      mesh.position.set(w.x, (isHover || isOpp) ? 0.012 : 0.015, w.z);
+      this.markerRoot.add(mesh);
+    }
+    if (selCell) {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.36, 0.46, 32),
+        new THREE.MeshBasicMaterial({ color: CFG.MARK_SELECT, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      const w = this.cellToWorld(selCell.r, selCell.c);
+      mesh.position.set(w.x, 0.01, w.z);
+      this.markerRoot.add(mesh);
+    }
+  }
+
+  /**
+   * 選択駒の浮き/発光を切替。
+   * @param {{r:number,c:number}|null} sel @param {number|null} lift
+   */
+  setPieceLift(sel, lift) {
+    for (const g of this.pieceRoot.children) {
+      const isSel = sel && g.userData.r === sel.r && g.userData.c === sel.c;
+      g.position.y = (isSel && lift !== null) ? lift : 0;
+      g.userData.mat.emissive.setHex(isSel ? 0x4a3a08 : 0x000000);
+    }
+  }
+}
+
+/* =====================================================================
+ * ShogiAI: 深さ2ミニマックス
+ * ===================================================================== */
+class ShogiAI {
+  /** @param {Rules} rules */
+  constructor(rules) { this.rules = rules; }
+  /**
+   * 局面評価（me視点）。
+   * @param {GameState} state @param {number} me @returns {number}
+   */
+  evaluate(state, me) {
+    const enK = this.rules.findKing(state.board, 1 - me);
+    const myK = this.rules.findKing(state.board, me);
+    let v = 0, near = 99;
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = state.board[r][c];
+      if (!p) continue;
+      v += (p.o === me) ? (CFG.VALUES[p.t] + (p.pr ? CFG.PROMO_BONUS : 0)) : -(CFG.VALUES[p.t] + (p.pr ? CFG.PROMO_BONUS : 0));
+      if (p.t !== 'K' && p.o === me && enK) {
+        const d = Math.max(Math.abs(r - enK.r), Math.abs(c - enK.c));
+        if (d < near) near = d;
+      }
+    }
+    if (enK && near < 99) v += (8 - near) * 0.06;
+    if (myK && this.rules.isAttackedBy(state.board, myK.r, myK.c, 1 - me)) v -= 0.6;
+    return v;
+  }
+  /**
+   * 最善手を探索。
+   * @param {GameState} state @returns {{mv:object,promo:boolean}|null}
+   */
+  bestMove(state) {
+    const me = state.turn;
+    const roots = this.rules.legalMovesFromAll(state);
+    if (!roots.length) return null;
+    let best = null, bestV = -Infinity;
+    for (const { mv } of roots) {
+      const promo = this.rules.canPromoteMove(state, mv);
+      const s2 = this.rules.applyMove(state, mv, promo);
+      let v;
+      const reps = this.rules.pseudoAll(s2);
+      if (!reps.length) v = this.evaluate(s2, me);
+      else {
+        v = Infinity;
+        for (const rv of reps) {
+          const s3 = this.rules.applyMove(s2, rv, false);
+          if (!this.rules.findKing(s3.board, me)) { v = -1e6; break; }
+          const v3 = this.evaluate(s3, me);
+          if (v3 < v) v = v3;
+        }
+      }
+      v += Math.random() * 0.02;
+      if (v > bestV) { bestV = v; best = { mv, promo }; }
+    }
+    return best;
+  }
+}
+
+/* =====================================================================
+ * ShogiApp: シーン・入力・フロー統合
+ * ===================================================================== */
+class ShogiApp {
+  constructor() {
+    this.state = new GameState();
+    this.rules = new Rules();
+    this.ai = new ShogiAI(this.rules);
+
+    this.selected = null; this.legalTargets = [];
+    this.dropSel = null; this.dropTargets = [];
+    this.hoverPreview = null; this.panelSwapped = false;
+    this.gameOver = false; this.aiThinking = false;
+    this.autoPromote = false; this.mode = 'human';
+    this.snapshots = []; this.positions = []; this.logList = [];
+    this.boardRotTarget = 0; this.pendingPromo = null;
+    this.hoverGroup = null; this.downPos = null; this.toastTimer = null;
+    this.timeKey = 'none'; this.clock = [0, 0];
+    this._clk = new THREE.Clock(); this._acc = 0;
+
+    this.initThree();
+    this.board3d = new Board3D(this.boardGroup);
+    this.board3d.buildStatic();
+    this.board3d.syncPieces(this.state);
+    this.board3d.syncTrays(this.state);
+    this.initUI();
+    this.applyI18n();
+    this.applyHandPanelSide();
+    this.restartClocks();
+    this.positions.push(this.state.positionKey());
+    this.updateHUD();
+    window.addEventListener('resize', () => this.onResize());
+    this.renderer.setAnimationLoop(() => this.animate());
+    window.__app = this; // デバッグ公開
+  }
+
+  /* ---------- Three.js ---------- */
+  initThree() {
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+    this.renderer = renderer;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x1c2126);
+    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    this.camera.position.set(0, 9, 10);
+
+    this.controls = new OrbitControls(this.camera, renderer.domElement);
+    this.controls.target.set(0, 0, 0.4);
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 5; this.controls.maxDistance = 26;
+    this.controls.maxPolarAngle = Math.PI / 2.25; this.controls.minPolarAngle = 0.12;
+    this.controls.update();
+
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const dir = new THREE.DirectionalLight(0xfff2dd, 1.25);
+    dir.position.set(6, 12, 5); dir.castShadow = true;
+    dir.shadow.mapSize.set(2048, 2048);
+    dir.shadow.camera.left = -10; dir.shadow.camera.right = 10;
+    dir.shadow.camera.top = 10; dir.shadow.camera.bottom = -10;
+    dir.shadow.camera.updateProjectionMatrix();
+    this.scene.add(dir);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(32, 48),
+      new THREE.MeshStandardMaterial({ color: 0x272e35, roughness: 1 })
+    );
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.41; floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    this.boardGroup = new THREE.Group();
+    this.scene.add(this.boardGroup);
+    this.raycaster = new THREE.Raycaster();
+    this.boardPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    const el = renderer.domElement;
+    el.addEventListener('pointerdown', e => { this.downPos = { x: e.clientX, y: e.clientY }; });
+    el.addEventListener('pointerup', e => this.onPointerUp(e));
+    el.addEventListener('pointermove', e => this.onPointerMove(e));
+  }
+  onResize() {
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  /** 毎フレーム: コントロール・盤回転・時間制・描画 */
+  animate() {
+    const dt = this._clk.getDelta();
+    this.controls.update();
+    const cur = this.boardGroup.rotation.y, diff = this.boardRotTarget - cur;
+    if (Math.abs(diff) > 0.001) this.boardGroup.rotation.y = cur + diff * 0.1;
+    this.tickClock(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /* ---------- 時間制 ---------- */
+  /** 手番側の時計を減算し、0なら時間切れ扱いする。 */
+  tickClock(dt) {
+    if (this.timeKey === 'none' || this.gameOver) return;
+    this.clock[this.state.turn] -= dt;
+    if (this.clock[this.state.turn] <= 0) {
+      this.clock[this.state.turn] = 0;
+      this.gameOver = true;
+      const winner = this.state.turn === SENTE ? t('sideGote') : t('sideSente');
+      this.showBanner(t('bTimeout', { side: winner }), 0x556070);
+    }
+    this._acc += dt;
+    if (this._acc > 0.2) { this._acc = 0; this.updateClockDisplay(); }
+  }
+  /** 秒を mm:ss に変換。 @param {number} s @returns {string} */
+  fmtTime(s) {
+    const m = Math.floor(Math.max(0, s) / 60), ss = Math.floor(Math.max(0, s) % 60);
+    return m + ':' + String(ss).padStart(2, '0');
+  }
+  /** HUDの時計表示を更新する。 */
+  updateClockDisplay() {
+    const el = document.getElementById('clockLabel');
+    el.textContent = this.timeKey === 'none' ? '—' : this.fmtTime(this.clock[SENTE]) + ' / ' + this.fmtTime(this.clock[GOTE]);
+  }
+  /** 時間制設定に応じて時計を初期化する。 */
+  restartClocks() {
+    const tm = TIME_MODES[this.timeKey];
+    this.clock = tm ? [tm.total, tm.total] : [0, 0];
+    this.updateClockDisplay();
+  }
+
+  /* ---------- 入力 ---------- */
+  /** @param {PointerEvent} e @returns {THREE.Vector2} NDC */
+  ndcFrom(e) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  }
+  /** @param {PointerEvent} e @returns {{group:THREE.Group,r:number,c:number}|null} 駒ヒット */
+  pickPiece(e) {
+    this.raycaster.setFromCamera(this.ndcFrom(e), this.camera);
+    const hits = this.raycaster.intersectObjects(this.board3d.pieceRoot.children, true);
+    if (!hits.length) return null;
+    let o = hits[0].object;
+    while (o && o.userData.r === undefined) o = o.parent;
+    return o ? { group: o, r: o.userData.r, c: o.userData.c } : null;
+  }
+  /** @param {PointerEvent} e @returns {{r:number,c:number}|null} 盤マスヒット */
+  pickCell(e) {
+    this.raycaster.setFromCamera(this.ndcFrom(e), this.camera);
+    const v = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.boardPlane, v)) return null;
+    this.boardGroup.worldToLocal(v);
+    const c = Math.round(v.x / CFG.CELL + 4), r = Math.round(v.z / CFG.CELL + 4);
+    if (r < 0 || r > 8 || c < 0 || c > 8) return null;
+    return { r, c };
+  }
+  /** クリック処理本体。 @param {PointerEvent} e */
+  onPointerUp(e) {
+    if (!this.downPos) return;
+    const dx = e.clientX - this.downPos.x, dy = e.clientY - this.downPos.y;
+    this.downPos = null;
+    if (dx * dx + dy * dy > CFG.DRINK) return;
+    if (this.gameOver || this.aiThinking || this.pendingPromo) return;
+    const hit = this.pickPiece(e);
+    if (hit) {
+      const p = this.state.board[hit.r][hit.c];
+      if (p && p.o === this.state.turn) { this.selectFrom(hit.r, hit.c); return; }
+      if (this.selected && this.legalTargets.some(m => m.tr === hit.r && m.tc === hit.c)) { this.tryMoveTo(hit.r, hit.c); return; }
+      this.clearSelection();
+      return;
+    }
+    const cell = this.pickCell(e);
+    if (!cell) { this.clearSelection(); return; }
+    if (this.selected && this.legalTargets.some(m => m.tr === cell.r && m.tc === cell.c)) this.tryMoveTo(cell.r, cell.c);
+    else if (this.dropSel) this.tryDropTo(cell.r, cell.c);
+    else this.clearSelection();
+  }
+  /**
+   * ホバー: 自駒=青プレビュー、敵駒=橙プレビュー、自駒は発光。
+   * @param {PointerEvent} e
+   */
+  onPointerMove(e) {
+    const hit = this.pickPiece(e);
+    let own = null, opp = null;
+    if (hit) {
+      const p = this.state.board[hit.r][hit.c];
+      if (p && !this.gameOver && !this.aiThinking) {
+        if (p.o === this.state.turn) own = hit.group; else opp = hit.group;
+      }
+    }
+    if (this.hoverGroup && this.hoverGroup !== own) {
+      const stillSel = this.selected && this.hoverGroup.userData.r === this.selected.r && this.hoverGroup.userData.c === this.selected.c;
+      if (!stillSel) this.hoverGroup.userData.mat.emissive.setHex(0x000000);
+      this.hoverGroup = null;
+    }
+    if (own && own !== this.hoverGroup) { own.userData.mat.emissive.setHex(0x2a2408); this.hoverGroup = own; }
+    this.renderer.domElement.style.cursor = own ? 'pointer' : 'default';
+
+    if (!this.selected && !this.dropSel) {
+      const src = own || opp;
+      if (src) {
+        const kind = own ? 'hover' : 'hoverOpp';
+        const key = src.userData.r * 9 + src.userData.c;
+        if (!this.hoverPreview || this.hoverPreview.key !== key) {
+          const ms = this.rules.previewMoves(this.state, src.userData.r, src.userData.c);
+          this.hoverPreview = {
+            key,
+            targets: ms.map(m => ({ tr: m.tr, tc: m.tc, capture: !!this.state.board[m.tr][m.tc], kind })),
+          };
+          this.board3d.showMarkers(this.hoverPreview.targets, null);
+        }
+      } else if (this.hoverPreview) {
+        this.hoverPreview = null;
+        this.board3d.showMarkers([], null);
+      }
+    }
+  }
+
+  /* ---------- 着手フロー ---------- */
+  /** @param {number} r @param {number} c 駒選択 */
+  selectFrom(r, c) {
+    this.dropSel = null; this.dropTargets = []; this.hoverPreview = null;
+    this.selected = { r, c };
+    this.legalTargets = this.rules.legalMovesFrom(this.state, r, c);
+    this.board3d.setPieceLift(this.selected, CFG.LIFT);
+    this.refreshMarkers();
+    this.updateHUD();
+  }
+  refreshMarkers() {
+    const targets = [];
+    for (const m of this.legalTargets) targets.push({ tr: m.tr, tc: m.tc, capture: !!this.state.board[m.tr][m.tc], kind: 'move' });
+    for (const m of this.dropTargets) targets.push({ tr: m.tr, tc: m.tc, capture: false, kind: 'drop' });
+    this.board3d.showMarkers(targets, this.selected);
+  }
+  clearSelection() {
+    this.selected = null; this.legalTargets = [];
+    this.dropSel = null; this.dropTargets = []; this.hoverPreview = null;
+    this.board3d.setPieceLift(null, null);
+    this.board3d.showMarkers([], null);
+    this.updateHUD();
+  }
+  /** @param {number} tr @param {number} tc 移動確定 */
+  tryMoveTo(tr, tc) {
+    const mv = this.legalTargets.find(m => m.tr === tr && m.tc === tc);
+    if (!mv) return;
+    if (this.rules.canPromoteMove(this.state, mv)) {
+      if (this.autoPromote) { this.doApply(mv, true); return; }
+      this.pendingPromo = mv;
+      document.getElementById('promoModal').style.display = 'flex';
+      return;
+    }
+    this.doApply(mv, false);
+  }
+  /** @param {number} tr @param {number} tc 打ち確定 */
+  tryDropTo(tr, tc) {
+    if (!this.dropTargets.some(m => m.tr === tr && m.tc === tc)) return;
+    this.doApply({ drop: { t: this.dropSel }, tr, tc }, false);
+  }
+  /**
+   * 手を適用し、同期・終了判定・AI・時計加算を実行する。
+   * @param {object} mv @param {boolean} promo
+   */
+  doApply(mv, promo) {
+    const name = this.rules.moveNotation(this.state, mv, promo);
+    const mover = this.state.turn; // 加算対象は指した側
+
+    let capInfo = null;
+    if (!mv.drop) {
+      const cap = this.state.board[mv.tr][mv.tc];
+      if (cap) {
+        const base = Rules.dePro(cap); // ★修正版dePro（駒オブジェクト）
+        capInfo = { shown: cap.pr ? PROMO_KANJI[cap.t] : KANJI[cap.t], base: KANJI[base], by: mover };
+      }
+    }
+
+    this.pushSnapshot();
+    this.state = this.rules.applyMove(this.state, mv, promo);
+    if (this.timeKey !== 'none') this.clock[mover] += TIME_MODES[this.timeKey].byoyomi;
+    this.logList.push(name);
+    this.positions.push(this.state.positionKey());
+    this.clearSelection();
+    this.board3d.syncPieces(this.state);
+    this.board3d.syncTrays(this.state);
+    this.hoverGroup = null;
+    this.updateHUD();
+    this.appendLog(name);
+
+    if (capInfo) {
+      this.showToast(t('tCapture', {
+        who: capInfo.by === SENTE ? t('sideSente') : t('sideGote'),
+        piece: capInfo.shown, base: capInfo.base,
+      }));
+    }
+
+    const key = this.state.positionKey();
+    if (this.positions.filter(k => k === key).length >= 4) {
+      this.gameOver = true;
+      this.showBanner(t('bDraw'), 0x556070);
+      this.updateHUD(); return;
+    }
+    if (!this.rules.hasAnyReply(this.state)) {
+      this.gameOver = true;
+      this.showBanner(t('bMate', { side: this.state.turn === SENTE ? t('sideGote') : t('sideSente') }), 0x7c1d0d);
+      this.updateHUD(); return;
+    }
+    if (this.rules.isInCheck(this.state)) {
+      this.showBanner(t('bCheck', { side: this.state.turn === SENTE ? t('sideSente') : t('sideGote') }), 0x9a3324);
+    } else this.hideBanner();
+
+    if (document.getElementById('chkFlip').checked) this.flipBoard();
+    if (this.mode === 'ai' && this.state.turn === GOTE && !this.gameOver) this.scheduleAI();
+  }
+
+  /* ---------- AI ---------- */
+  scheduleAI() {
+    this.aiThinking = true;
+    this.showBanner(t('bAI'), 0x455a70);
+    this.updateHUD();
+    setTimeout(() => {
+      try {
+        const res = this.ai.bestMove(this.state);
+        this.aiThinking = false;
+        if (res) this.doApply(res.mv, res.promo);
+      } catch (err) {
+        console.error('AI失敗:', err);
+        this.aiThinking = false; this.updateHUD();
+      }
+    }, 450);
+  }
+
+  /* ---------- 履歴 ---------- */
+  pushSnapshot() {
+    this.snapshots.push({
+      board: this.state.board.map(row => row.map(p => (p ? { t:p.t, o:p.o, pr:p.pr } : null))),
+      turn: this.state.turn, hands: this.state.hands.map(h => ({ ...h })),
+      moveCount: this.state.moveCount,
+      posLen: this.positions.length, logLen: this.logList.length,
+      clock: [...this.clock],
+    });
+  }
+  undo() {
+    if (!this.snapshots.length) return;
+    this.restoreSnapshot(this.snapshots.pop());
+    if (this.mode === 'ai' && this.state.turn !== SENTE && this.snapshots.length) this.restoreSnapshot(this.snapshots.pop());
+  }
+  /** @param {object} snap */
+  restoreSnapshot(snap) {
+    this.state.board = snap.board.map(row => row.map(p => (p ? { t:p.t, o:p.o, pr:p.pr } : null)));
+    this.state.turn = snap.turn;
+    this.state.hands = snap.hands.map(h => ({ ...h }));
+    this.state.moveCount = snap.moveCount;
+    this.clock = [...snap.clock];
+    this.positions.length = snap.posLen;
+    this.logList.length = snap.logLen;
+    this.gameOver = false; this.aiThinking = false; this.pendingPromo = null;
+    document.getElementById('promoModal').style.display = 'none';
+    this.clearSelection();
+    this.rebuildLog();
+    this.board3d.syncPieces(this.state);
+    this.board3d.syncTrays(this.state);
+    this.hoverGroup = null;
+    this.updateHUD();
+    this.updateClockDisplay();
+    this.hideBanner();
+  }
+  restart() {
+    this.state = new GameState();
+    this.snapshots = []; this.positions = [this.state.positionKey()]; this.logList = [];
+    this.gameOver = false; this.aiThinking = false; this.pendingPromo = null;
+    document.getElementById('promoModal').style.display = 'none';
+    this.restartClocks();
+    this.clearSelection();
+    this.rebuildLog();
+    this.board3d.syncPieces(this.state);
+    this.board3d.syncTrays(this.state);
+    this.hoverGroup = null;
+    this.updateHUD();
+    this.hideBanner();
+    if (this.mode === 'ai' && this.state.turn === GOTE) this.scheduleAI();
+  }
+
+  /* ---------- カメラ・盤・保存 ---------- */
+  flipBoard() {
+    this.boardRotTarget += Math.PI;
+    this.panelSwapped = !this.panelSwapped;
+    this.applyHandPanelSide();
+  }
+  applyHandPanelSide() {
+    const pS = document.getElementById('panelSente'), pG = document.getElementById('panelGote');
+    pS.className = 'hand-panel ' + (this.panelSwapped ? 'right' : 'left');
+    pG.className = 'hand-panel ' + (this.panelSwapped ? 'left' : 'right');
+  }
+  resetCamera() {
+    this.camera.position.set(0, 9, 10);
+    this.controls.target.set(0, 0, 0.4);
+    this.controls.update();
+  }
+  /**
+   * ★新規: 盤を正規姿勢・真上から渲染してPNG保存する。
+   */
+  screenshot() {
+    try {
+      const cam = this.camera, grp = this.boardGroup, b3 = this.board3d;
+      const savedPos = cam.position.clone(), savedTgt = this.controls.target.clone(), savedRot = grp.rotation.y;
+      const savedMarkers = b3.markerRoot.visible;
+      grp.rotation.y = 0;
+      b3.markerRoot.visible = false;
+      cam.position.set(0, 17, 0.0001);
+      cam.lookAt(0, 0, 0);
+      this.renderer.render(this.scene, cam);
+      const url = this.renderer.domElement.toDataURL('image/png');
+      grp.rotation.y = savedRot;
+      b3.markerRoot.visible = savedMarkers;
+      cam.position.copy(savedPos);
+      this.controls.target.copy(savedTgt);
+      this.controls.update();
+      const a = document.createElement('a');
+      a.href = url; a.download = 'shogi_board.png';
+      a.click();
+    } catch (err) {
+      console.error('スクリーンショット失敗:', err);
+    }
+  }
+  /**
+   * ★新規: 棋譜をテキストファイルとして出力する。
+   */
+  exportKifu() {
+    try {
+      const lines = [];
+      lines.push(t('appTitle'));
+      lines.push(`${t('moves')}: ${this.state.moveCount}`);
+      lines.push('--------------------------------');
+      this.logList.forEach((nm, i) => lines.push(`${i + 1}. ${nm}`));
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'kifu.txt';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (err) {
+      console.error('棋譜出力失敗:', err);
+    }
+  }
+
+  /* ---------- UI ---------- */
+  initUI() {
+    document.getElementById('btnRestart').addEventListener('click', () => this.restart());
+    document.getElementById('btnUndo').addEventListener('click', () => this.undo());
+    document.getElementById('btnCam').addEventListener('click', () => this.resetCamera());
+    document.getElementById('btnFlip').addEventListener('click', () => this.flipBoard());
+    document.getElementById('btnShot').addEventListener('click', () => this.screenshot());
+    document.getElementById('btnExport').addEventListener('click', () => this.exportKifu());
+    document.getElementById('btnAuto').addEventListener('click', () => {
+      this.autoPromote = !this.autoPromote;
+      document.getElementById('btnAuto').textContent = t('btnAuto', { state: this.autoPromote ? t('on') : t('off') });
+      document.getElementById('btnAuto').classList.toggle('on', this.autoPromote);
+    });
+    document.getElementById('modeSelect').addEventListener('change', e => { this.mode = e.target.value; this.restart(); });
+    document.getElementById('timeSelect').addEventListener('change', e => { this.timeKey = e.target.value; this.restart(); });
+    document.getElementById('langSelect').addEventListener('change', e => { LANG = e.target.value; this.applyI18n(); });
+    document.getElementById('btnPromote').addEventListener('click', () => {
+      document.getElementById('promoModal').style.display = 'none';
+      if (this.pendingPromo) { const mv = this.pendingPromo; this.pendingPromo = null; this.doApply(mv, true); }
+    });
+    document.getElementById('btnNoPromote').addEventListener('click', () => {
+      document.getElementById('promoModal').style.display = 'none';
+      if (this.pendingPromo) { const mv = this.pendingPromo; this.pendingPromo = null; this.doApply(mv, false); }
+    });
+    // ルールモーダル
+    document.getElementById('btnRules').addEventListener('click', () => {
+      this.refreshRules();
+      document.getElementById('rulesModal').style.display = 'flex';
+    });
+    document.getElementById('btnRulesClose').addEventListener('click', () => {
+      document.getElementById('rulesModal').style.display = 'none';
+    });
+    // 持ち駒クリック（委譲）
+    for (const id of ['handListSente', 'handListGote']) {
+      document.getElementById(id).addEventListener('click', e => {
+        const item = e.target.closest('.hand-item');
+        if (!item || item.classList.contains('zero')) return;
+        this.onHandClick(Number(item.dataset.owner), item.dataset.type);
+      });
+    }
+  }
+  /**
+   * 静的UIテキストを辞書から反映する。
+   */
+  applyI18n() {
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.getElementById('btnAuto').textContent = t('btnAuto', { state: this.autoPromote ? t('on') : t('off') });
+    this.updateHUD();
+    this.updateClockDisplay();
+  }
+  /** ルールモーダル本文を言語に応じて差し替える。 */
+  refreshRules() {
+    document.getElementById('rulesBody').innerHTML = t('rulesHTML');
+  }
+  /**
+   * 持ち駒クリック処理。
+   * @param {number} owner @param {string} tp
+   */
+  onHandClick(owner, tp) {
+    if (this.gameOver || this.aiThinking) return;
+    if (this.mode === 'ai' && owner !== SENTE) return;
+    if (owner !== this.state.turn) {
+      this.showToast(t('tNotTurn', { side: this.state.turn === SENTE ? t('sideSente') : t('sideGote') }));
+      return;
+    }
+    this.selected = null; this.legalTargets = []; this.hoverPreview = null;
+    if (this.dropSel === tp) { this.clearSelection(); return; }
+    this.dropSel = tp;
+    this.dropTargets = this.rules.legalDrops(this.state, owner, tp).map(m => ({ tr: m.tr, tc: m.tc }));
+    this.refreshMarkers();
+    this.updateHUD();
+  }
+  /** HUD更新。 */
+  updateHUD() {
+    document.getElementById('turnLabel').textContent =
+      (this.state.turn === SENTE ? t('sideSente') : t('sideGote')) + (this.aiThinking ? '（AI）' : '');
+    document.getElementById('moveLabel').textContent = String(this.state.moveCount);
+    const pS = document.getElementById('panelSente'), pG = document.getElementById('panelGote');
+    if (pS) pS.classList.toggle('active', this.state.turn === SENTE && !this.gameOver);
+    if (pG) pG.classList.toggle('active', this.state.turn === GOTE && !this.gameOver);
+    for (const [id, owner] of [['handListSente', SENTE], ['handListGote', GOTE]]) {
+      const el = document.getElementById(id);
+      el.innerHTML = '';
+      for (const tp of HAND_ORDER) {
+        const n = this.state.hands[owner][tp] || 0;
+        const div = document.createElement('div');
+        div.className = 'hand-item' + (n <= 0 ? ' zero' : '') + (this.dropSel === tp && owner === this.state.turn ? ' sel' : '');
+        div.dataset.type = tp; div.dataset.owner = String(owner);
+        div.innerHTML = `<span>${KANJI[tp]}</span><span>×${n}</span>`;
+        el.appendChild(div);
+      }
+    }
+  }
+  /** @param {string} name 棋譜追記 */
+  appendLog(name) {
+    const list = document.getElementById('logList');
+    const div = document.createElement('div');
+    div.className = 'mv';
+    div.textContent = `${this.logList.length}. ${name}`;
+    list.appendChild(div);
+    list.scrollTop = list.scrollHeight;
+  }
+  rebuildLog() {
+    const list = document.getElementById('logList');
+    list.innerHTML = '';
+    this.logList.forEach((nm, i) => {
+      const div = document.createElement('div');
+      div.className = 'mv';
+      div.textContent = `${i + 1}. ${nm}`;
+      list.appendChild(div);
+    });
+    list.scrollTop = list.scrollHeight;
+  }
+  /** @param {string} text @param {number} colorHex */
+  showBanner(text, colorHex) {
+    const b = document.getElementById('banner');
+    b.textContent = text;
+    b.style.display = 'block';
+    b.style.background = 'rgba(' + ((colorHex >> 16) & 255) + ',' + ((colorHex >> 8) & 255) + ',' + (colorHex & 255) + ',.88)';
+  }
+  hideBanner() { document.getElementById('banner').style.display = 'none'; }
+  /** @param {string} text 一時通知 */
+  showToast(text) {
+    const el = document.getElementById('toast');
+    el.textContent = text;
+    el.style.display = 'block';
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2600);
+  }
+}
+
+/* ===== 起動 ===== */
+try {
+  new ShogiApp();
+} catch (err) {
+  console.error('初期化失敗:', err);
+  const b = document.getElementById('banner');
+  b.textContent = '初期化エラー: ' + err.message;
+  b.style.display = 'block';
+}
+
+/* =====================================================================
+ * 既知の制限
+ * ・二歩は「筋に同主歩があれば禁止」の簡易版。打ち駒の王手効きは未考慮。
+ * ・AIは深さ2。置換表・動的手順なし。
+ * ・スクリーンショットは盤反転状態を一時的に正規姿勢に戻す。
+ * ・3D駒台の左右（先手=左）は盤反転で回り込むが、ラベルで識別可能。
+ * ===================================================================== */
+</script>
+</body>
+</html>

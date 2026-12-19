@@ -1,4 +1,4 @@
-# Shogi-Qwen4-35B-A3B- vwe.1.2
+# Shogi-Qwen4-35B-A3B- ver.1.2
 Qwen4-35B-A3Bで作成した将棋ゲームです
 
 ■対応言語

@@ -34,7 +34,7 @@
   #logWrap h3{margin:0 0 4px;font-size:13px;color:#f0c869;}
   #logList{max-height:150px;overflow-y:auto;font-size:13px;line-height:1.5;}
   #logList .mv{border-bottom:1px dotted #444;padding:1px 2px;}
-  .modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5);z-index:20;}
+  .modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5);z-index:30;}
   .modal .box{background:#2c343c;border:2px solid #f0c869;border-radius:10px;padding:18px 26px;text-align:center;max-width:560px;}
   #promoModal button{margin:10px 8px 0;padding:8px 22px;font-size:15px;border:0;border-radius:6px;cursor:pointer;}
   #btnPromote{background:#b3541e;color:#fff;} #btnNoPromote{background:#55606b;color:#fff;}
@@ -42,27 +42,57 @@
   #rulesModal h3{margin:0 0 8px;color:#f0c869;text-align:center;}
   #rulesModal li{margin:6px 0;font-size:13px;line-height:1.55;}
   #btnRulesClose{display:block;margin:12px auto 0;padding:7px 26px;border:0;border-radius:6px;background:#455a70;color:#fff;cursor:pointer;}
+  /* ★新規: モバイル用ドロワー（サイドバー）。PCでは display:contents で非表示容器化し、
+       #controls / #logWrap は従来どおり absolute 配置のまま。狭い画面では右側から
+       のスライドイン・ドロワーになる。 */
+  #drawer{display:contents;}
+  #drawerHead{display:none;}
+  #menuBtn{display:none;position:fixed;top:8px;right:8px;z-index:8;width:42px;height:42px;border:0;border-radius:9px;
+           background:rgba(0,0,0,.55);color:#eee;font-size:21px;cursor:pointer;align-items:center;justify-content:center;}
+  #drawerBackdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:24;}
   /* ★新規: タッチ/スマホ対応 */
   html,body{overscroll-behavior:none;}
   body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
   canvas{touch-action:none;}
-  @media (max-width:700px){
+  /* ★修正: 狭い画面（縦持ちスマホ／横持ち）では GUI をドロワー（サイドバー）へ収納し、
+       盤面を覆い被さらないようにする。表示条件是 幅700px以下 or 高さ520px以下。 */
+  @media (max-width:700px), (max-height:520px){
     #hud{top:6px;left:6px;padding:6px 10px;}
     #hud .title{font-size:15px;}
     #hud .status{font-size:11px;}
-    #banner{top:6px;font-size:13px;padding:6px 12px;min-width:0;max-width:58vw;}
+    #banner{top:6px;font-size:13px;padding:6px 12px;min-width:0;max-width:52vw;}
     #toast{top:50px;font-size:12px;max-width:86vw;}
-    .hand-panel{width:96px;padding:5px;}
-    .hand-panel h3{font-size:11px;margin-bottom:4px;}
-    .hand-item{padding:8px 7px;font-size:16px;margin:4px 0;}
+    /* 駒台パネル→画面下端の横一列バー化。左右の盤面を覆わず、全筋をタップ可能にする */
+    .hand-panel,.hand-panel.left,.hand-panel.right{top:auto;left:0;right:0;width:auto;transform:none;
+            padding:3px 4px;max-height:none;background:rgba(0,0,0,.62);border-radius:0;}
+    #panelGote{bottom:0;}
+    #panelSente{bottom:42px;}
+    .hand-panel h3{display:none;}
     .hand-note{display:none;}
-    #controls{left:6px;right:6px;bottom:6px;max-width:none;padding:6px;gap:5px;}
-    #controls button{padding:8px 9px;font-size:11px;}
-    #controls select{padding:7px;font-size:11px;}
-    #controls label{font-size:11px;}
-    #logWrap{top:auto;bottom:128px;right:6px;width:42vw;max-width:185px;padding:6px;}
-    #logWrap h3{font-size:11px;}
-    #logList{max-height:96px;font-size:11px;}
+    #handListSente,#handListGote{display:flex;gap:3px;}
+    .hand-item{flex:1 1 0;min-width:0;margin:0;padding:8px 1px;font-size:14px;gap:2px;}
+    .hand-item span:last-child{font-size:11px;}
+    /* メニューボタン＋ドロワー */
+    #menuBtn{display:flex;}
+    #drawer{display:flex;flex-direction:column;position:fixed;top:0;right:0;bottom:0;width:min(330px,88vw);
+            background:#23292f;box-shadow:-4px 0 18px rgba(0,0,0,.5);transform:translateX(105%);
+            transition:transform .22s ease;z-index:25;overflow-y:auto;padding-bottom:18px;}
+    #drawer.open{transform:translateX(0);}
+    #drawerHead{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;
+                border-bottom:1px solid #3a4148;flex:0 0 auto;}
+    #drawerHead .dtitle{font-size:14px;font-weight:bold;color:#f0c869;}
+    #btnDrawerClose{background:none;border:0;color:#eee;font-size:18px;cursor:pointer;padding:4px 10px;}
+    #drawerBackdrop.show{display:block;}
+    /* ドロワー内の設定・棋譜を縦積みに */
+    #controls{position:static;max-width:none;background:none;padding:10px 12px;gap:7px;
+              display:grid;grid-template-columns:1fr 1fr;align-items:stretch;font-size:12px;}
+    #controls select{grid-column:1/-1;width:100%;padding:9px 6px;font-size:13px;}
+    #controls button{width:100%;padding:11px 4px;font-size:12px;}
+    #controls label{grid-column:1/-1;font-size:12px;padding:2px;}
+    #controls input[type=checkbox]{width:17px;height:17px;}
+    #logWrap{position:static;width:auto;margin:10px 12px;background:rgba(0,0,0,.35);}
+    #logWrap h3{font-size:12px;}
+    #logList{max-height:30vh;font-size:12px;}
     .modal .box{padding:14px 16px;max-width:88vw;}
     #promoModal button{padding:12px 28px;font-size:16px;}
   }
@@ -97,42 +127,55 @@
   <div class="hand-note" data-i18n="handNote">※成駒を取っても元の駒種（歩・銀・角・飛）で打ちます</div>
 </div>
 
-<div id="controls">
-  <select id="langSelect">
-    <option value="ja">日本語</option>
-    <option value="en">English</option>
-    <option value="zh">中文</option>
-  </select>
-  <select id="modeSelect">
-    <option value="human" data-i18n="modeHuman">2人対戦</option>
-    <option value="ai" data-i18n="modeAI">人間(先手) vs AI(後手)</option>
-    <option value="ai2" data-i18n="modeAI2">人間(後手) vs AI(先手)</option>
-  </select>
-  <select id="timeSelect">
-    <option value="none" data-i18n="timeNone">時間制なし</option>
-    <option value="quick" data-i18n="timeQuick">5分+15秒/手</option>
-    <option value="long" data-i18n="timeLong">10分+30秒/手</option>
-  </select>
-  <select id="levelSelect">
-    <option value="easy" data-i18n="aiEasy">AI弱</option>
-    <option value="normal" data-i18n="aiNormal" selected>AI標準</option>
-    <option value="strong" data-i18n="aiStrong">AI強</option>
-  </select>
-  <button id="btnRestart" data-i18n="btnRestart">再局</button>
-  <button id="btnUndo" data-i18n="btnUndo">待った</button>
-  <button id="btnAuto">自動成り: OFF</button>
-  <button id="btnCam" data-i18n="btnCam">カメラリセット</button>
-  <button id="btnFlip" data-i18n="btnFlip">盤の向き反転</button>
-  <button id="btnShot" data-i18n="btnShot">盤面PNG保存</button>
-  <button id="btnExport" data-i18n="btnExport">棋譜出力</button>
-  <button id="btnRules" data-i18n="btnRules">ルール</button>
-  <label><input type="checkbox" id="chkFlip" checked> <span data-i18n="autoFlip">手番で自動反転</span></label>
-</div>
+<button id="menuBtn" aria-label="メニュー">☰</button>
+<div id="drawerBackdrop"></div>
+<aside id="drawer">
+  <div id="drawerHead">
+    <span class="dtitle" data-i18n="drawerTitle">メニュー</span>
+    <button id="btnDrawerClose" aria-label="閉じる">✕</button>
+  </div>
+  <div id="controls">
+    <select id="langSelect">
+      <option value="ja">日本語</option>
+      <option value="en">English</option>
+      <option value="zh">中文</option>
+    </select>
+    <select id="modeSelect">
+      <option value="human" data-i18n="modeHuman">2人対戦</option>
+      <option value="ai" data-i18n="modeAI">人間(先手) vs AI(後手)</option>
+      <option value="ai2" data-i18n="modeAI2">人間(後手) vs AI(先手)</option>
+    </select>
+    <select id="timeSelect">
+      <option value="none" data-i18n="timeNone">時間制なし</option>
+      <option value="quick" data-i18n="timeQuick">5分+15秒/手</option>
+      <option value="long" data-i18n="timeLong">10分+30秒/手</option>
+    </select>
+    <select id="levelSelect">
+      <option value="easy" data-i18n="aiEasy">AI弱</option>
+      <option value="normal" data-i18n="aiNormal" selected>AI標準</option>
+      <option value="strong" data-i18n="aiStrong">AI強</option>
+    </select>
+    <button id="btnRestart" data-i18n="btnRestart">再局</button>
+    <button id="btnUndo" data-i18n="btnUndo">待った</button>
+    <button id="btnAuto">自動成り: OFF</button>
+    <button id="btnCam" data-i18n="btnCam">カメラリセット</button>
+    <button id="btnFlip" data-i18n="btnFlip">盤の向き反転</button>
+    <select id="fmtSelect" aria-label="画像形式">
+      <option value="png">PNG</option>
+      <option value="jpeg">JPEG</option>
+      <option value="webp">WebP</option>
+    </select>
+    <button id="btnShot" data-i18n="btnShot">盤面画像保存</button>
+    <button id="btnExport" data-i18n="btnExport">棋譜出力</button>
+    <button id="btnRules" data-i18n="btnRules">ルール</button>
+    <label><input type="checkbox" id="chkFlip" checked> <span data-i18n="autoFlip">手番で自動反転</span></label>
+  </div>
 
-<div id="logWrap">
-  <h3 data-i18n="kifu">棋譜</h3>
-  <div id="logList"></div>
-</div>
+  <div id="logWrap">
+    <h3 data-i18n="kifu">棋譜</h3>
+    <div id="logList"></div>
+  </div>
+</aside>
 
 <div id="promoModal" class="modal">
   <div class="box">
@@ -174,7 +217,7 @@ const I18N = {
     modeHuman:'2人対戦', modeAI:'人間(先手) vs AI(後手)', modeAI2:'人間(後手) vs AI(先手)',
     timeNone:'時間制なし', timeQuick:'5分+15秒/手', timeLong:'10分+30秒/手',
     btnRestart:'再局', btnUndo:'待った', btnCam:'カメラリセット', btnFlip:'盤の向き反転',
-    btnShot:'盤面PNG保存', btnExport:'棋譜出力', btnRules:'ルール',
+    btnShot:'盤面画像保存', btnExport:'棋譜出力', btnRules:'ルール', drawerTitle:'メニュー',
     btnAuto:'自動成り: {state}', on:'ON', off:'OFF', autoFlip:'手番で自動反転',
     aiEasy:'AI弱', aiNormal:'AI標準', aiStrong:'AI強',
     kifu:'棋譜', promoQ:'駒を成りますか？', promote:'成る', notPromote:'成らない',
@@ -200,7 +243,7 @@ const I18N = {
     modeHuman:'2 Players', modeAI:'Human (Sente) vs AI (Gote)', modeAI2:'Human (Gote) vs AI (Sente)',
     timeNone:'No clock', timeQuick:'5 min + 15s/move', timeLong:'10 min + 30s/move',
     btnRestart:'Restart', btnUndo:'Undo', btnCam:'Reset camera', btnFlip:'Flip board',
-    btnShot:'Save PNG', btnExport:'Export record', btnRules:'Rules',
+    btnShot:'Save image', btnExport:'Export record', btnRules:'Rules', drawerTitle:'Menu',
     btnAuto:'Auto-promote: {state}', on:'ON', off:'OFF', autoFlip:'Auto-flip per turn',
     aiEasy:'AI easy', aiNormal:'AI normal', aiStrong:'AI strong',
     kifu:'Record', promoQ:'Promote this piece?', promote:'Promote', notPromote:'Keep',
@@ -226,7 +269,7 @@ const I18N = {
     modeHuman:'双人对战', modeAI:'人类(先手) vs AI(后手)', modeAI2:'人类(后手) vs AI(先手)',
     timeNone:'无时间限制', timeQuick:'5分钟+每手15秒', timeLong:'10分钟+每手30秒',
     btnRestart:'重新开局', btnUndo:'悔棋', btnCam:'重置视角', btnFlip:'翻转棋盘',
-    btnShot:'保存棋盘图', btnExport:'导出棋谱', btnRules:'规则',
+    btnShot:'保存棋盘图', btnExport:'导出棋谱', btnRules:'规则', drawerTitle:'菜单',
     btnAuto:'自动成驹: {state}', on:'开', off:'关', autoFlip:'每回合自动翻转',
     aiEasy:'AI 弱', aiNormal:'AI 普通', aiStrong:'AI 强',
     kifu:'棋谱', promoQ:'是否成驹？', promote:'成驹', notPromote:'不成',
@@ -669,7 +712,7 @@ class Rules {
         let two = false;
         for (let r = 0; r < 9; r++) {
           const p = state.board[r][sq.c];
-          if (p && p.t === 'P' && p.o === o) { two = true; break; }
+          if (p && p.t === 'P' && !p.pr && p.o === o) { two = true; break; } // ★修正: 成駒（と金）は二歩の対象外
         }
         if (two) continue;
       }
@@ -711,7 +754,7 @@ class Rules {
           let two = false;
           for (let r = 0; r < 9; r++) {
             const p = state.board[r][sq.c];
-            if (p && p.t === 'P' && p.o === o) { two = true; break; }
+            if (p && p.t === 'P' && !p.pr && p.o === o) { two = true; break; } // ★修正: 成駒（と金）は二歩の対象外
           }
           if (two) continue; // 二歩
         }
@@ -1718,7 +1761,7 @@ class ShogiApp {
     this.controls = new OrbitControls(this.camera, renderer.domElement);
     this.controls.target.set(0, 0, 0.4);
     this.controls.enableDamping = true;
-    this.controls.minDistance = 5; this.controls.maxDistance = 26;
+    this.controls.minDistance = 5; this.controls.maxDistance = 34;
     this.controls.maxPolarAngle = Math.PI / 2.25; this.controls.minPolarAngle = 0.12;
     // ★修正: タッチ端末では1本指ドラッグは駒操作専用とし、
     //   カメラは2本指（ピンチ＋回転）のみで操作させる。
@@ -1842,6 +1885,14 @@ class ShogiApp {
     if (this.gameOver || this.aiThinking || this.pendingPromo) return;
     if (this.mode !== 'human' && this.state.turn === this.aiSide()) return;
     const hit = this.pickPiece(e);
+    // ★修正: 駒選択中は、駒メッシュより「合法的な移動先マス」を優先する。
+    //   選択駒は浮き上がるため、背後のマス上面のタップを自駒メッシュが
+    //   塞いでしまう（特に縦画面のスマホで顕著）。マス判定を先に行う。
+    const cell = this.pickCell(e);
+    if (this.selected && cell && this.legalTargets.some(m => m.tr === cell.r && m.tc === cell.c)) {
+      this.tryMoveTo(cell.r, cell.c);
+      return;
+    }
     if (hit) {
       const p = this.state.board[hit.r][hit.c];
       if (p && p.o === this.state.turn) { this.selectFrom(hit.r, hit.c); return; }
@@ -1849,10 +1900,8 @@ class ShogiApp {
       this.clearSelection();
       return;
     }
-    const cell = this.pickCell(e);
     if (!cell) { this.clearSelection(); return; }
-    if (this.selected && this.legalTargets.some(m => m.tr === cell.r && m.tc === cell.c)) this.tryMoveTo(cell.r, cell.c);
-    else if (this.dropSel) this.tryDropTo(cell.r, cell.c);
+    if (this.dropSel) this.tryDropTo(cell.r, cell.c);
     else {
       // ★修正: 駒メッシュのヒットを逃しても、マスに手番側の駒があれば選択する
       //   （スマホでの押しやすさ対策）
@@ -2155,16 +2204,27 @@ class ShogiApp {
     pG.className = 'hand-panel ' + (this.panelSwapped ? 'left' : 'right');
   }
   resetCamera() {
-    // ★新規: 縦画面（スマホ）では盤面全体が収まるようカメラを後ろに下げる
-    const k = (window.innerHeight > window.innerWidth) ? 1.28 : 1;
+    // ★修正: アスペクト比に応じてカメラを後退し、盤面全体を画面に収める。
+    //   旧コード（縦画面のみ固定1.28倍）では、縦持ちの狭い画面で端の筋が
+    //   画面外／駒台パネルの下に隠れ、タップ不能になっていた。
+    const aspect = Math.max(0.3, window.innerWidth / Math.max(1, window.innerHeight));
+    const vFov = (this.camera.fov * Math.PI) / 180;
+    const tanH = Math.tan(vFov / 2);
+    // 横方向: 盤面中心で画面に映る半幅 ≥ 5.3（盤の半幅4.5＋手前側の角のはみ出し余裕）
+    const distFitW = 5.3 / (tanH * aspect);
+    // 縦方向: HUD(上)＋駒台バー(下)を除いた実効高さ比に基づき盤面(半幅4.6)を収める距離
+    const availH = Math.max(0.45, (window.innerHeight - 130) / Math.max(1, window.innerHeight));
+    const distFitH = 4.6 / (tanH * availH);
+    const k = Math.max(1, distFitW / 13.45, distFitH / 13.45); // 13.45=|(0,9,10)|
     this.camera.position.set(0, 9 * k, 10 * k);
     this.controls.target.set(0, 0, 0.4);
     this.controls.update();
   }
   /**
-   * ★新規: 盤を正規姿勢・真上から渲染してPNG保存する。
+   * ★修正: 盤を正規姿勢・真上から渲染して保存する。形式は PNG/JPEG/WebP。
+   * @param {string} [fmt='png'] 'png' | 'jpeg' | 'webp'
    */
-  screenshot() {
+  screenshot(fmt = 'png') {
     try {
       const cam = this.camera, grp = this.boardGroup, b3 = this.board3d;
       const savedPos = cam.position.clone(), savedTgt = this.controls.target.clone(), savedRot = grp.rotation.y;
@@ -2174,15 +2234,39 @@ class ShogiApp {
       cam.position.set(0, 17, 0.0001);
       cam.lookAt(0, 0, 0);
       this.renderer.render(this.scene, cam);
-      const url = this.renderer.domElement.toDataURL('image/png');
+      // ★修正: WebGLキャンバスを2Dキャンバスへ同期コピーしてからエンコードする。
+      //   toBlob は非同期なので、ライブキャンバスだと次の描画フレームで上書きされる
+      //   危険があるため、コピー済み画像から保存する。JPEG/WebP は品質0.92。
+      const src = this.renderer.domElement;
+      const cap = document.createElement('canvas');
+      cap.width = src.width; cap.height = src.height;
+      cap.getContext('2d').drawImage(src, 0, 0);
       grp.rotation.y = savedRot;
       b3.markerRoot.visible = savedMarkers;
       cam.position.copy(savedPos);
       this.controls.target.copy(savedTgt);
       this.controls.update();
-      const a = document.createElement('a');
-      a.href = url; a.download = 'shogi_board.png';
-      a.click();
+      const download = (url, name) => {
+        const a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+      };
+      if (fmt === 'jpeg' || fmt === 'webp') {
+        const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/webp';
+        const ext = fmt === 'jpeg' ? 'jpg' : 'webp';
+        cap.toBlob((blob) => {
+          if (blob && blob.size > 0) {
+            const url = URL.createObjectURL(blob);
+            download(url, `shogi_board.${ext}`);
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+          } else {
+            // ★フォールバック: 非対応環境では PNG で保存する
+            download(cap.toDataURL('image/png'), 'shogi_board.png');
+          }
+        }, mime, 0.92);
+      } else {
+        download(cap.toDataURL('image/png'), 'shogi_board.png');
+      }
     } catch (err) {
       console.error('スクリーンショット失敗:', err);
     }
@@ -2216,7 +2300,9 @@ class ShogiApp {
     document.getElementById('btnUndo').addEventListener('click', () => this.undo());
     document.getElementById('btnCam').addEventListener('click', () => this.resetCamera());
     document.getElementById('btnFlip').addEventListener('click', () => this.flipBoard());
-    document.getElementById('btnShot').addEventListener('click', () => this.screenshot());
+    document.getElementById('btnShot').addEventListener('click', () => {
+      this.screenshot(document.getElementById('fmtSelect').value);
+    });
     document.getElementById('btnExport').addEventListener('click', () => this.exportKifu());
     document.getElementById('btnAuto').addEventListener('click', () => {
       this.autoPromote = !this.autoPromote;
@@ -2227,6 +2313,20 @@ class ShogiApp {
     document.getElementById('timeSelect').addEventListener('change', e => { this.timeKey = e.target.value; this.restart(); });
     document.getElementById('levelSelect').addEventListener('change', e => { this.aiLevel = e.target.value; });
     document.getElementById('langSelect').addEventListener('change', e => { LANG = e.target.value; this.applyI18n(); });
+    // ★新規: モバイル用ドロワー（サイドバー）開閉
+    const drawerEl = document.getElementById('drawer');
+    const backdropEl = document.getElementById('drawerBackdrop');
+    const setDrawer = (open) => {
+      drawerEl.classList.toggle('open', open);
+      backdropEl.classList.toggle('show', open);
+    };
+    document.getElementById('menuBtn').addEventListener('click', () => setDrawer(true));
+    document.getElementById('btnDrawerClose').addEventListener('click', () => setDrawer(false));
+    backdropEl.addEventListener('click', () => setDrawer(false));
+    // 画面が十分広くなったらドロワーを閉じる（回転・リサイズ対策）
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 700 && window.innerHeight > 520) setDrawer(false);
+    });
     document.getElementById('btnPromote').addEventListener('click', () => {
       document.getElementById('promoModal').style.display = 'none';
       // ★修正: 対話中に時間切れ等で終了済みなら着手しない

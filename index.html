@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>3D将棋 - Three.js Shogi</title>
 <style>
   html,body{margin:0;padding:0;overflow:hidden;background:#1c2126;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#eee;}
@@ -41,6 +42,30 @@
   #rulesModal h3{margin:0 0 8px;color:#f0c869;text-align:center;}
   #rulesModal li{margin:6px 0;font-size:13px;line-height:1.55;}
   #btnRulesClose{display:block;margin:12px auto 0;padding:7px 26px;border:0;border-radius:6px;background:#455a70;color:#fff;cursor:pointer;}
+  /* ★新規: タッチ/スマホ対応 */
+  html,body{overscroll-behavior:none;}
+  body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
+  canvas{touch-action:none;}
+  @media (max-width:700px){
+    #hud{top:6px;left:6px;padding:6px 10px;}
+    #hud .title{font-size:15px;}
+    #hud .status{font-size:11px;}
+    #banner{top:6px;font-size:13px;padding:6px 12px;min-width:0;max-width:58vw;}
+    #toast{top:50px;font-size:12px;max-width:86vw;}
+    .hand-panel{width:96px;padding:5px;}
+    .hand-panel h3{font-size:11px;margin-bottom:4px;}
+    .hand-item{padding:8px 7px;font-size:16px;margin:4px 0;}
+    .hand-note{display:none;}
+    #controls{left:6px;right:6px;bottom:6px;max-width:none;padding:6px;gap:5px;}
+    #controls button{padding:8px 9px;font-size:11px;}
+    #controls select{padding:7px;font-size:11px;}
+    #controls label{font-size:11px;}
+    #logWrap{top:auto;bottom:128px;right:6px;width:42vw;max-width:185px;padding:6px;}
+    #logWrap h3{font-size:11px;}
+    #logList{max-height:96px;font-size:11px;}
+    .modal .box{padding:14px 16px;max-width:88vw;}
+    #promoModal button{padding:12px 28px;font-size:16px;}
+  }
 </style>
 <script type="importmap">
 {
@@ -81,11 +106,17 @@
   <select id="modeSelect">
     <option value="human" data-i18n="modeHuman">2人対戦</option>
     <option value="ai" data-i18n="modeAI">人間(先手) vs AI(後手)</option>
+    <option value="ai2" data-i18n="modeAI2">人間(後手) vs AI(先手)</option>
   </select>
   <select id="timeSelect">
     <option value="none" data-i18n="timeNone">時間制なし</option>
     <option value="quick" data-i18n="timeQuick">5分+15秒/手</option>
     <option value="long" data-i18n="timeLong">10分+30秒/手</option>
+  </select>
+  <select id="levelSelect">
+    <option value="easy" data-i18n="aiEasy">AI弱</option>
+    <option value="normal" data-i18n="aiNormal" selected>AI標準</option>
+    <option value="strong" data-i18n="aiStrong">AI強</option>
   </select>
   <button id="btnRestart" data-i18n="btnRestart">再局</button>
   <button id="btnUndo" data-i18n="btnUndo">待った</button>
@@ -140,11 +171,12 @@ const I18N = {
     sideSente:'先手', sideGote:'後手',
     panelSente:'先手の持ち駒', panelGote:'後手の持ち駒',
     handNote:'※成駒を取っても元の駒種（歩・銀・角・飛）で打ちます',
-    modeHuman:'2人対戦', modeAI:'人間(先手) vs AI(後手)',
+    modeHuman:'2人対戦', modeAI:'人間(先手) vs AI(後手)', modeAI2:'人間(後手) vs AI(先手)',
     timeNone:'時間制なし', timeQuick:'5分+15秒/手', timeLong:'10分+30秒/手',
     btnRestart:'再局', btnUndo:'待った', btnCam:'カメラリセット', btnFlip:'盤の向き反転',
     btnShot:'盤面PNG保存', btnExport:'棋譜出力', btnRules:'ルール',
     btnAuto:'自動成り: {state}', on:'ON', off:'OFF', autoFlip:'手番で自動反転',
+    aiEasy:'AI弱', aiNormal:'AI標準', aiStrong:'AI強',
     kifu:'棋譜', promoQ:'駒を成りますか？', promote:'成る', notPromote:'成らない',
     bCheck:'王手！ {side}は王手を受けろ', bMate:'詰み！ {side}の勝ち',
     bDraw:'千日手（同形反復）— 引き分け', bTimeout:'時間切れ！ {side}の勝ち', bAI:'AI 思考中…',
@@ -165,11 +197,12 @@ const I18N = {
     sideSente:'Sente (First)', sideGote:'Gote (Second)',
     panelSente:'Sente captured pieces', panelGote:'Gote captured pieces',
     handNote:'*Promoted pieces revert to their base type when captured (P/G/B/R)',
-    modeHuman:'2 Players', modeAI:'Human (Sente) vs AI (Gote)',
+    modeHuman:'2 Players', modeAI:'Human (Sente) vs AI (Gote)', modeAI2:'Human (Gote) vs AI (Sente)',
     timeNone:'No clock', timeQuick:'5 min + 15s/move', timeLong:'10 min + 30s/move',
     btnRestart:'Restart', btnUndo:'Undo', btnCam:'Reset camera', btnFlip:'Flip board',
     btnShot:'Save PNG', btnExport:'Export record', btnRules:'Rules',
     btnAuto:'Auto-promote: {state}', on:'ON', off:'OFF', autoFlip:'Auto-flip per turn',
+    aiEasy:'AI easy', aiNormal:'AI normal', aiStrong:'AI strong',
     kifu:'Record', promoQ:'Promote this piece?', promote:'Promote', notPromote:'Keep',
     bCheck:'Check! {side} must respond', bMate:'Checkmate! {side} wins',
     bDraw:'Sennichite (repetition) — draw', bTimeout:'Timeout! {side} wins', bAI:'AI thinking…',
@@ -190,11 +223,12 @@ const I18N = {
     sideSente:'先手', sideGote:'后手',
     panelSente:'先手持驹', panelGote:'后手持驹',
     handNote:'※成驹被吃后按原棋子种类（步·银·角·飞）打入',
-    modeHuman:'双人对战', modeAI:'人类(先手) vs AI(后手)',
+    modeHuman:'双人对战', modeAI:'人类(先手) vs AI(后手)', modeAI2:'人类(后手) vs AI(先手)',
     timeNone:'无时间限制', timeQuick:'5分钟+每手15秒', timeLong:'10分钟+每手30秒',
     btnRestart:'重新开局', btnUndo:'悔棋', btnCam:'重置视角', btnFlip:'翻转棋盘',
     btnShot:'保存棋盘图', btnExport:'导出棋谱', btnRules:'规则',
     btnAuto:'自动成驹: {state}', on:'开', off:'关', autoFlip:'每回合自动翻转',
+    aiEasy:'AI 弱', aiNormal:'AI 普通', aiStrong:'AI 强',
     kifu:'棋谱', promoQ:'是否成驹？', promote:'成驹', notPromote:'不成',
     bCheck:'王手！{side}须应对', bMate:'詰み！{side}获胜',
     bDraw:'千日手（同形重复）— 平局', bTimeout:'超时！{side}获胜', bAI:'AI 思考中…',
@@ -378,7 +412,8 @@ class Rules {
   static inZone(r, o) { return o === SENTE ? r <= 2 : r >= 6; }
   /** @param {object} p @param {number} tr @returns {boolean} 強制成りか */
   static forcedPromo(p, tr) {
-    return ['P','L','N'].includes(p.t) && tr === (p.o === SENTE ? 0 : 8);
+    // ★修正F: 既成駒は再成りしない（と金等の成駒が最奥段到达時に棋譜へ「成」が付くバグ）
+    return !p.pr && ['P','L','N'].includes(p.t) && tr === (p.o === SENTE ? 0 : 8);
   }
   /**
    * ★修正版: 駒オブジェクトを受け取り、持ち駒に入れる元の駒種を返す。
@@ -454,11 +489,13 @@ class Rules {
    */
   dropSquares(board, o, t) {
     const res = [];
-    const last = o === SENTE ? 8 : 0, last2 = o === SENTE ? 7 : 1;
+    // ★修正: 相手側最奥段(先手なら0段目)に歩・香、最奥2段(0〜1段目)に桂・銀は打てない。
+    //   旧コードは自陣最奥段を除外しており、規則と逆だった。
+    const front = o === SENTE ? 0 : 8, front2 = o === SENTE ? 1 : 7;
     for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
       if (board[r][c]) continue;
-      if (r === last) continue;
-      if ((t === 'N' || t === 'S') && r === last2) continue;
+      if ((t === 'P' || t === 'L') && r === front) continue;
+      if ((t === 'N' || t === 'S') && (r === front || r === front2)) continue;
       res.push({ r, c });
     }
     return res;
@@ -483,10 +520,67 @@ class Rules {
    * @returns {boolean}
    */
   isAttackedBy(board, r, c, by) {
-    for (let rr = 0; rr < 9; rr++) for (let cc = 0; cc < 9; cc++) {
-      const p = board[rr][cc];
-      if (!p || p.o !== by) continue;
-      for (const m of this.pseudoAt(board, rr, cc)) if (m.tr === r && m.tc === c) return true;
+    // ★高速化: 全駒走査をやめ、方向スキャンで判定する。
+    const f = Rules.fwd(by); // by側の進行方向
+    const at = (rr, cc) => (rr < 0 || rr > 8 || cc < 0 || cc > 8) ? null : board[rr][cc];
+    // 歩・香: 攻撃者の進行方向と逆向きに1枚目を見る（歩は1つ先のみ、香は何段先でも）
+    for (let k = 1; ; k++) {
+      const rr = r - f * k;
+      if (rr < 0 || rr > 8) break;
+      const p = board[rr][c];
+      if (!p) continue;
+      if (p.o === by && !p.pr && (p.t === 'L' || (k === 1 && p.t === 'P'))) return true;
+      break;
+    }
+    // 桂
+    for (const dc of [-1, 1]) {
+      const p = at(r - 2 * f, c + dc);
+      if (p && p.o === by && p.t === 'N' && !p.pr) return true;
+    }
+    // ★修正: 未成銀の攻撃（前3＋後左右斜め2）が未検出だった。
+    //   銀の王手が王手として認識されず、王手を受け続ける非法局面が
+    //   生まれていた（AI探索クラッシュ・ゲームルール違反の原因）。
+    for (const [rr, cc] of [[r-f,c-1],[r-f,c],[r-f,c+1],[r+f,c-1],[r+f,c+1]]) {
+      const p = at(rr, cc);
+      if (p && p.o === by && p.t === 'S' && !p.pr) return true;
+    }
+    // 金type（金・と金・成銀）6方向
+    for (const [rr, cc] of [[r-f,c-1],[r-f,c],[r-f,c+1],[r,c-1],[r,c+1],[r+f,c]]) {
+      const p = at(rr, cc);
+      if (p && p.o === by && (p.t === 'G' || (p.pr && p.t !== 'B' && p.t !== 'R'))) return true;
+    }
+    // 玉（8方向）
+    for (const [rr, cc] of [[r-f,c-1],[r-f,c],[r-f,c+1],[r,c-1],[r,c+1],[r+f,c],[r+f,c-1],[r+f,c+1]]) {
+      const p = at(rr, cc);
+      if (p && p.o === by && p.t === 'K') return true;
+    }
+    // 角/馬: 斜め
+    for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+      let rr = r + dr, cc = c + dc;
+      while (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8) {
+        const p = board[rr][cc];
+        if (p) { if (p.o === by && p.t === 'B') return true; break; }
+        rr += dr; cc += dc;
+      }
+    }
+    // 馬の隣接（斜め方向外＝縦横隣）
+    for (const [rr, cc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]) {
+      const p = at(rr, cc);
+      if (p && p.o === by && p.t === 'B' && p.pr) return true;
+    }
+    // 飛/竜: 縦横
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      let rr = r + dr, cc = c + dc;
+      while (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8) {
+        const p = board[rr][cc];
+        if (p) { if (p.o === by && p.t === 'R') return true; break; }
+        rr += dr; cc += dc;
+      }
+    }
+    // 竜の隣接（縦横方向外＝斜め隣）
+    for (const [rr, cc] of [[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]]) {
+      const p = at(rr, cc);
+      if (p && p.o === by && p.t === 'R' && p.pr) return true;
     }
     return false;
   }
@@ -527,7 +621,8 @@ class Rules {
     if (!p || p.pr) return false;
     if (!['P','L','N','S','B','R'].includes(p.t)) return false;
     const f = Rules.fwd(p.o);
-    if ((mv.tr - mv.fr) * f <= 0) return false;
+    // ★修正: 前進・横進は可、後退のみ不可（旧コードは横成りを誤って不可としていた）
+    if ((mv.tr - mv.fr) * f < 0) return false;
     return Rules.inZone(mv.fr, p.o) || Rules.inZone(mv.tr, p.o);
   }
 
@@ -536,10 +631,10 @@ class Rules {
    * @param {GameState} state @param {number} r @param {number} c
    * @returns {Array<object>}
    */
-  legalMovesFrom(state, r, c) {
+  legalMovesFrom(state, r, c, anyOwner = false) {
     const out = [];
     const p = state.board[r][c];
-    if (!p || p.o !== state.turn) return out;
+    if (!p || (!anyOwner && p.o !== state.turn)) return out;
     for (const mv of this.pseudoAt(state.board, r, c)) {
       const s2 = this.applyMove(state, mv, false);
       const k = this.findKing(s2.board, p.o);
@@ -555,15 +650,8 @@ class Rules {
    * @returns {Array<object>}
    */
   previewMoves(state, r, c) {
-    const p = state.board[r][c];
-    if (!p) return [];
-    const out = [];
-    for (const mv of this.pseudoAt(state.board, r, c)) {
-      const s2 = this.applyMove(state, mv, false);
-      const k = this.findKing(s2.board, p.o);
-      if (k && !this.isAttackedBy(s2.board, k.r, k.c, 1 - p.o)) out.push(mv);
-    }
-    return out;
+    // ★修正: legalMovesFrom(anyOwner) に集約（旧コードは所有権チェック有二重化）
+    return this.legalMovesFrom(state, r, c, true);
   }
 
   /**
@@ -576,6 +664,7 @@ class Rules {
     if ((state.hands[o][t] || 0) <= 0) return res;
     for (const sq of this.dropSquares(state.board, o, t)) {
       const mv = { drop: { t }, tr: sq.r, tc: sq.c };
+      // 二歩（歩のみ）
       if (t === 'P') {
         let two = false;
         for (let r = 0; r < 9; r++) {
@@ -583,9 +672,16 @@ class Rules {
           if (p && p.t === 'P' && p.o === o) { two = true; break; }
         }
         if (two) continue;
-        const s2 = this.applyMove(state, mv, false);
-        const ko = this.findKing(s2.board, 1 - o);
-        if (ko && this.isAttackedBy(s2.board, ko.r, ko.c, o) && !this.hasAnyReply(s2)) continue;
+      }
+      // ★修正B: 全駒種で「打ち後に自玉が王手されたままにならないか」を検査
+      //   （王手されている時の王手を放置する打ちを排除）
+      const s2 = this.applyMove(state, mv, false);
+      const ko = this.findKing(s2.board, o);
+      if (!ko || this.isAttackedBy(s2.board, ko.r, ko.c, 1 - o)) continue;
+      // 打ち歩詰め（歩のみ）
+      if (t === 'P') {
+        const ke = this.findKing(s2.board, 1 - o);
+        if (ke && this.isAttackedBy(s2.board, ke.r, ke.c, o) && !this.hasAnyReply(s2)) continue;
       }
       res.push(mv);
     }
@@ -596,7 +692,7 @@ class Rules {
    * 手番側が反撃可能か。
    * @param {GameState} state @returns {boolean}
    */
-  hasAnyReply(state) {
+  hasAnyReply(state, depth = 0) {
     const o = state.turn;
     for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
       const p = state.board[r][c];
@@ -610,9 +706,23 @@ class Rules {
     for (const tp of HAND_ORDER) {
       if ((state.hands[o][tp] || 0) <= 0) continue;
       for (const sq of this.dropSquares(state.board, o, tp)) {
+        // ★修正: 打ちも二歩・打ち歩詰めを遵守する（旧コードは両方とも未检查）
+        if (tp === 'P') {
+          let two = false;
+          for (let r = 0; r < 9; r++) {
+            const p = state.board[r][sq.c];
+            if (p && p.t === 'P' && p.o === o) { two = true; break; }
+          }
+          if (two) continue; // 二歩
+        }
         const s2 = this.applyMove(state, { drop:{ t:tp }, tr:sq.r, tc:sq.c }, false);
         const k = this.findKing(s2.board, o);
-        if (k && !this.isAttackedBy(s2.board, k.r, k.c, 1 - o)) return true;
+        if (!k || this.isAttackedBy(s2.board, k.r, k.c, 1 - o)) continue; // 王手を解除できない打ちは不可
+        if (tp === 'P' && depth < 4) {
+          const ko = this.findKing(s2.board, 1 - o);
+          if (ko && this.isAttackedBy(s2.board, ko.r, ko.c, o) && !this.hasAnyReply(s2, depth + 1)) continue; // 打ち歩詰め
+        }
+        return true;
       }
     }
     return false;
@@ -629,46 +739,14 @@ class Rules {
   }
 
   /**
-   * AI用: 手番側の全疑似手。
-   * @param {GameState} state @returns {Array<object>}
-   */
-  pseudoAll(state) {
-    const o = state.turn, res = [];
-    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
-      const p = state.board[r][c];
-      if (p && p.o === o) res.push(...this.pseudoAt(state.board, r, c));
-    }
-    for (const tp of HAND_ORDER) {
-      if ((state.hands[o][tp] || 0) <= 0) continue;
-      for (const sq of this.dropSquares(state.board, o, tp)) res.push({ drop:{ t:tp }, tr:sq.r, tc:sq.c });
-    }
-    return res;
-  }
-
-  /**
-   * AI用: 全実合法手。
-   * @param {GameState} state @returns {Array<{mv:object}>}
-   */
-  legalMovesFromAll(state) {
-    const res = [];
-    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
-      const p = state.board[r][c];
-      if (p && p.o === state.turn) for (const mv of this.legalMovesFrom(state, r, c)) res.push({ mv });
-    }
-    for (const tp of HAND_ORDER) {
-      if ((state.hands[state.turn][tp] || 0) <= 0) continue;
-      for (const mv of this.legalDrops(state, state.turn, tp)) res.push({ mv });
-    }
-    return res;
-  }
-
-  /**
    * 棋譜表記を生成（例「７六歩」「３三角成」）。
    * @param {GameState} state @param {object} mv @param {boolean} promo
    * @returns {string}
    */
   moveNotation(state, mv, promo) {
-    const rank = 9 - mv.tr, file = 9 - mv.tc;
+    // ★修正: 段番号は「奥(後手側)=一段」→ row 0 が一段。旧コードは逆だった。
+    //   筋は 9 - col（右端 col 8 が一筋）で従来どおり。
+    const rank = mv.tr + 1, file = 9 - mv.tc;
     const head = NUM_F[file - 1] + NUM_J[rank - 1];
     if (mv.drop) return `${head}${KANJI[mv.drop.t]}打`;
     const p = state.board[mv.fr][mv.fc];
@@ -676,7 +754,7 @@ class Rules {
     const willPromo = promo || Rules.forcedPromo(p, mv.tr);
     let s = head + (willPromo ? nm + '成' : nm);
     const cap = state.board[mv.tr][mv.tc];
-    if (cap) s += `(${NUM_F[8 - mv.fc]}${NUM_J[8 - mv.fr]}取)`;
+    if (cap) s += `(${NUM_F[8 - mv.fc]}${NUM_J[mv.fr]}取)`;
     return s;
   }
 }
@@ -691,7 +769,10 @@ class Board3D {
     this.pieceRoot = new THREE.Group();
     this.markerRoot = new THREE.Group();
     this.trayRoot = new THREE.Group();
-    group.add(this.pieceRoot, this.markerRoot, this.trayRoot);
+    // ★新規: 最終指し手・王手マーク用のレイヤー（showMarkersの影響を受けない）
+    this.lastRoot = new THREE.Group();
+    this.checkRoot = new THREE.Group();
+    group.add(this.pieceRoot, this.markerRoot, this.trayRoot, this.lastRoot, this.checkRoot);
     this.pieceGeo = this.buildPieceGeometry();
   }
 
@@ -903,63 +984,679 @@ class Board3D {
       g.userData.mat.emissive.setHex(isSel ? 0x4a3a08 : 0x000000);
     }
   }
+
+  /**
+   * ★新規: 最終指し手のマスをハイライトする。
+   * @param {{fr:number,fc:number,tr:number,tc:number}|{drop:boolean,tr:number,tc:number}|null} lm
+   */
+  setLastMove(lm) {
+    while (this.lastRoot.children.length) {
+      const m = this.lastRoot.children[0];
+      this.lastRoot.remove(m);
+      m.geometry.dispose(); m.material.dispose();
+    }
+    if (!lm) return;
+    const cells = lm.drop ? [[lm.tr, lm.tc]] : [[lm.fr, lm.fc], [lm.tr, lm.tc]];
+    cells.forEach(([r, c], i) => {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.82, 0.82),
+        new THREE.MeshBasicMaterial({ color: 0xf0c869, transparent: true, opacity: i === 0 ? 0.16 : 0.3, depthWrite: false })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      const w = this.cellToWorld(r, c);
+      mesh.position.set(w.x, 0.007, w.z);
+      this.lastRoot.add(mesh);
+    });
+  }
+
+  /**
+   * ★新規: 王手されている玉に赤いリングを表示する。
+   * @param {{r:number,c:number}|null} rc
+   */
+  setCheckMark(rc) {
+    while (this.checkRoot.children.length) {
+      const m = this.checkRoot.children[0];
+      this.checkRoot.remove(m);
+      m.geometry.dispose(); m.material.dispose();
+    }
+    if (!rc) return;
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.44, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff4444, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    const w = this.cellToWorld(rc.r, rc.c);
+    mesh.position.set(w.x, 0.009, w.z);
+    this.checkRoot.add(mesh);
+  }
 }
 
 /* =====================================================================
- * ShogiAI: 深さ2ミニマックス
+ * SearchEngine: 将棋専用探索エンジン（AI強化版）
+ *   - 型付き配列の盤 + Zobristハッシュ + make/unmake（クローン割当てなし）
+ *   - α-β法 + 置換表 + 反復深化 + 時間予算
+ *   - 手順付け（取り駒優先 MVV-LVA / 置換表手）
+ *   - 静寂探索（quiescence: 取り駒の応酬だけを見る）
+ *   - 評価: 駒価値＋位置表＋持ち駒＋玉の安全＋玉への接近
  * ===================================================================== */
-class ShogiAI {
-  /** @param {Rules} rules */
-  constructor(rules) { this.rules = rules; }
-  /**
-   * 局面評価（me視点）。
-   * @param {GameState} state @param {number} me @returns {number}
-   */
-  evaluate(state, me) {
-    const enK = this.rules.findKing(state.board, 1 - me);
-    const myK = this.rules.findKing(state.board, me);
-    let v = 0, near = 99;
+const MATE = 100000, SEARCH_INF = 1e9;
+const CODE_LETTER = { 1:'P', 2:'L', 3:'N', 4:'S', 5:'G', 6:'B', 7:'R', 8:'K', 9:'P', 10:'S', 11:'B', 12:'R' };
+const LETTER_CODE = { P:1, L:2, N:3, S:4, G:5, B:6, R:7, K:8 };
+const PROMO_CODE = { P:9, L:9, N:9, S:10, B:11, R:12 };
+const PROMO_CODE_NUM = { 1:9, 2:9, 3:9, 4:10, 6:11, 7:12 }; // 駒コード→成り駒コード
+const PIECE_VAL = { 1:100, 2:320, 3:340, 4:450, 5:500, 6:800, 7:900, 8:0, 9:540, 10:560, 11:960, 12:1020 };
+const HAND_VAL = { P:45, L:110, N:120, S:145, G:150, B:290, R:340 };
+const DIAG_DIRS = [[-1,-1],[-1,1],[1,-1],[1,1]];
+const ORTH_DIRS = [[-1,0],[1,0],[0,-1],[0,1]];
+
+class SearchEngine {
+  constructor() {
+    this.bd = new Int8Array(81);
+    this.hands = [{ P:0,L:0,N:0,S:0,G:0,B:0,R:0 }, { P:0,L:0,N:0,S:0,G:0,B:0,R:0 }];
+    this.side = SENTE;
+    this.kingSq = [-1, -1];
+    // Zobrist乱数（26bit×2段。衝突確率は実質ゼロ）
+    this.zPHi = new Int32Array(32 * 81);
+    this.zPLo = new Int32Array(32 * 81);
+    for (let i = 0; i < this.zPHi.length; i++) {
+      this.zPHi[i] = (Math.random() * 67108864) | 0;
+      this.zPLo[i] = (Math.random() * 67108864) | 0;
+    }
+    this.zTHi = (Math.random() * 67108864) | 0;
+    this.zTLo = (Math.random() * 67108864) | 0;
+    this.zHHi = []; this.zHLo = [];
+    for (let s = 0; s < 2; s++) for (let cd = 1; cd <= 7; cd++) {
+      const hi = [], lo = [];
+      for (let n = 0; n <= 20; n++) {
+        hi.push((Math.random() * 67108864) | 0);
+        lo.push((Math.random() * 67108864) | 0);
+      }
+      this.zHHi[s * 8 + cd] = hi;
+      this.zHLo[s * 8 + cd] = lo;
+    }
+    this.zHi = 0; this.zLo = 0;
+    // 置換表
+    this.tt = new Map();
+    // プライごとの探索バッファ
+    const PLIES = 64, MB = 1024;
+    this.mbuf = []; this.sbuf = [];
+    for (let i = 0; i < PLIES; i++) {
+      this.mbuf.push(new Int32Array(MB));
+      this.sbuf.push(new Int32Array(MB));
+    }
+    this.uFrom = new Int16Array(PLIES); this.uTo = new Int16Array(PLIES);
+    this.uOrig = new Int16Array(PLIES); this.uCap = new Int16Array(PLIES);
+    this.uPromo = new Uint8Array(PLIES); this.uKing = new Int16Array(PLIES);
+    this.nodes = 0; this.deadline = Infinity; this.aborted = false;
+  }
+
+  /** GameState を内部表現に読み込む。 @param {GameState} state */
+  load(state) {
+    this.bd.fill(0);
+    this.side = state.turn;
+    this.kingSq = [-1, -1];
+    let hi = 0, lo = 0;
     for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
       const p = state.board[r][c];
       if (!p) continue;
-      v += (p.o === me) ? (CFG.VALUES[p.t] + (p.pr ? CFG.PROMO_BONUS : 0)) : -(CFG.VALUES[p.t] + (p.pr ? CFG.PROMO_BONUS : 0));
-      if (p.t !== 'K' && p.o === me && enK) {
-        const d = Math.max(Math.abs(r - enK.r), Math.abs(c - enK.c));
-        if (d < near) near = d;
-      }
+      const code = (p.pr && PROMO_CODE[p.t]) ? PROMO_CODE[p.t] : LETTER_CODE[p.t];
+      const sq = r * 9 + c;
+      this.bd[sq] = (p.o << 4) | code;
+      if (p.t === 'K') this.kingSq[p.o] = sq;
+      const i = (p.o * 16 + code) * 81 + sq;
+      hi ^= this.zPHi[i]; lo ^= this.zPLo[i];
     }
-    if (enK && near < 99) v += (8 - near) * 0.06;
-    if (myK && this.rules.isAttackedBy(state.board, myK.r, myK.c, 1 - me)) v -= 0.6;
-    return v;
+    for (const s of [SENTE, GOTE]) for (const lt of HAND_ORDER) {
+      const cd = LETTER_CODE[lt];
+      const n = state.hands[s][lt] || 0;
+      hi ^= this.zHHi[s * 8 + cd][n];
+      lo ^= this.zHLo[s * 8 + cd][n];
+    }
+    if (this.side === GOTE) { hi ^= this.zTHi; lo ^= this.zTLo; }
+    this.zHi = hi; this.zLo = lo;
+    for (const s of [SENTE, GOTE]) for (const lt of HAND_ORDER) this.hands[s][lt] = state.hands[s][lt] || 0;
   }
-  /**
-   * 最善手を探索。
-   * @param {GameState} state @returns {{mv:object,promo:boolean}|null}
-   */
-  bestMove(state) {
-    const me = state.turn;
-    const roots = this.rules.legalMovesFromAll(state);
-    if (!roots.length) return null;
-    let best = null, bestV = -Infinity;
-    for (const { mv } of roots) {
-      const promo = this.rules.canPromoteMove(state, mv);
-      const s2 = this.rules.applyMove(state, mv, promo);
-      let v;
-      const reps = this.rules.pseudoAll(s2);
-      if (!reps.length) v = this.evaluate(s2, me);
-      else {
-        v = Infinity;
-        for (const rv of reps) {
-          const s3 = this.rules.applyMove(s2, rv, false);
-          if (!this.rules.findKing(s3.board, me)) { v = -1e6; break; }
-          const v3 = this.evaluate(s3, me);
-          if (v3 < v) v = v3;
+
+  /** 手 m を適用する。 @param {number} m @param {number} ply */
+  make(m, ply) {
+    const to = (m >> 7) & 0x7F;
+    const side = this.side;
+    if (m & 0x4000) { // 打ち
+      const code = (m & 0x7F) - 81;
+      this.uFrom[ply] = -1; this.uTo[ply] = to; this.uCap[ply] = 0;
+      this.uPromo[ply] = 0; this.uKing[ply] = -1; this.uOrig[ply] = 0;
+      this.bd[to] = (side << 4) | code;
+      const i = (side * 16 + code) * 81 + to;
+      this.zHi ^= this.zPHi[i]; this.zLo ^= this.zPLo[i];
+      const lt = CODE_LETTER[code];
+      const before = this.hands[side][lt];
+      const zh = this.zHHi[side * 8 + code], zl = this.zHLo[side * 8 + code];
+      this.zHi ^= zh[before] ^ zh[before - 1];
+      this.zLo ^= zl[before] ^ zl[before - 1];
+      this.hands[side][lt] = before - 1;
+    } else {
+      const from = m & 0x7F;
+      const v = this.bd[from];
+      const code = v & 15;
+      const cap = this.bd[to];
+      this.uFrom[ply] = from; this.uTo[ply] = to; this.uCap[ply] = cap;
+      this.uPromo[ply] = (m & 0x8000) ? 1 : 0; this.uOrig[ply] = v;
+      this.bd[from] = 0;
+      const iF = (side * 16 + code) * 81 + from;
+      this.zHi ^= this.zPHi[iF]; this.zLo ^= this.zPLo[iF];
+      let nv = v;
+      if (this.uPromo[ply]) nv = (side << 4) | PROMO_CODE_NUM[code];
+      this.bd[to] = nv;
+      const iT = (side * 16 + (nv & 15)) * 81 + to;
+      this.zHi ^= this.zPHi[iT]; this.zLo ^= this.zPLo[iT];
+      if (cap) {
+        const capSide = 1 - side;
+        const iC = (capSide * 16 + cap) * 81 + to;
+        this.zHi ^= this.zPHi[iC]; this.zLo ^= this.zPLo[iC];
+        const cl = CODE_LETTER[cap & 15];
+        // ★防御: 王（または不正コード）の取りは持ち駒にしない。
+        //   合法な探索木では発生しないが、万一のクラッシュ（例外）を防ぐ。
+        if (cl !== undefined && cl !== 'K') {
+          const before = this.hands[side][cl];
+          const cd = LETTER_CODE[cl]; // 成駒でも打ち駒としては元の駒种
+          const zh = this.zHHi[side * 8 + cd], zl = this.zHLo[side * 8 + cd];
+          this.zHi ^= zh[before] ^ zh[before + 1];
+          this.zLo ^= zl[before] ^ zl[before + 1];
+          this.hands[side][cl] = before + 1;
         }
       }
-      v += Math.random() * 0.02;
-      if (v > bestV) { bestV = v; best = { mv, promo }; }
+      if (code === 8) { this.uKing[ply] = this.kingSq[side]; this.kingSq[side] = to; }
+      else this.uKing[ply] = -1;
     }
+    this.zHi ^= this.zTHi; this.zLo ^= this.zTLo;
+    this.side = 1 - side;
+  }
+
+  /** make の取り消し。 @param {number} m @param {number} ply */
+  unmake(m, ply) {
+    const to = (m >> 7) & 0x7F;
+    const side = 1 - this.side;
+    this.zHi ^= this.zTHi; this.zLo ^= this.zTLo;
+    this.side = side;
+    if (m & 0x4000) { // 打ち
+      const code = (m & 0x7F) - 81;
+      this.bd[to] = 0;
+      const i = (side * 16 + code) * 81 + to;
+      this.zHi ^= this.zPHi[i]; this.zLo ^= this.zPLo[i];
+      const lt = CODE_LETTER[code];
+      const now = this.hands[side][lt];
+      const zh = this.zHHi[side * 8 + code], zl = this.zHLo[side * 8 + code];
+      this.zHi ^= zh[now] ^ zh[now + 1];
+      this.zLo ^= zl[now] ^ zl[now + 1];
+      this.hands[side][lt] = now + 1;
+    } else {
+      const from = this.uFrom[ply];
+      const v = this.uOrig[ply];
+      const cap = this.uCap[ply];
+      const fin = this.bd[to];
+      this.bd[from] = v;
+      this.bd[to] = cap;
+      const iT = (side * 16 + (fin & 15)) * 81 + to;
+      this.zHi ^= this.zPHi[iT]; this.zLo ^= this.zPLo[iT];
+      const iF = (side * 16 + (v & 15)) * 81 + from;
+      this.zHi ^= this.zPHi[iF]; this.zLo ^= this.zPLo[iF];
+      if (cap) {
+        const capSide = 1 - side;
+        const iC = (capSide * 16 + cap) * 81 + to;
+        this.zHi ^= this.zPHi[iC]; this.zLo ^= this.zPLo[iC];
+        const cl = CODE_LETTER[cap & 15];
+        // ★防御: make と対（王の取りは持ち駒を戻さない）
+        if (cl !== undefined && cl !== 'K') {
+          const now = this.hands[side][cl];
+          const cd = LETTER_CODE[cl];
+          const zh = this.zHHi[side * 8 + cd], zl = this.zHLo[side * 8 + cd];
+          this.zHi ^= zh[now] ^ zh[now - 1];
+          this.zLo ^= zl[now] ^ zl[now - 1];
+          this.hands[side][cl] = now - 1;
+        }
+      }
+      if (this.uKing[ply] >= 0) this.kingSq[side] = this.uKing[ply];
+    }
+  }
+
+  /**
+   * sq が by側から攻撃されているか（方向スキャン）。
+   * @param {number} sq @param {number} by
+   * @returns {boolean}
+   */
+  isAttacked(sq, by) {
+    const bd = this.bd;
+    const r = (sq / 9) | 0, c = sq % 9;
+    const f = by === SENTE ? -1 : 1;
+    // 歩・香: 攻撃者の進行方向と逆向きに1枚目（歩は1つ先のみ、香は何段先でも）
+    for (let k = 1; ; k++) {
+      const rr = r - f * k;
+      if (rr < 0 || rr > 8) break;
+      const p = bd[rr * 9 + c];
+      if (!p) continue;
+      if ((p >> 4) === by) { const cd = p & 15; if (cd === 2 || (k === 1 && cd === 1)) return true; }
+      break;
+    }
+    // 桂
+    const rN = r - 2 * f;
+    if (rN >= 0 && rN <= 8) {
+      for (const dc of [-1, 1]) {
+        const cc = c + dc;
+        if (cc < 0 || cc > 8) continue;
+        const p = bd[rN * 9 + cc];
+        if (p && (p >> 4) === by && (p & 15) === 3) return true;
+      }
+    }
+    // ★修正: 未成銀(cd=4)の攻撃が未検出だった。Rules.isAttackedBy と同じ理由で修正。
+    for (const [rr, cc] of [[r-f,c-1],[r-f,c],[r-f,c+1],[r+f,c-1],[r+f,c+1]]) {
+      if (rr < 0 || rr > 8 || cc < 0 || cc > 8) continue;
+      const p = bd[rr * 9 + cc];
+      if (p && (p >> 4) === by && (p & 15) === 4) return true;
+    }
+    // 金type（金・と金・成銀）
+    for (const [rr, cc] of [[r-f,c-1],[r-f,c],[r-f,c+1],[r,c-1],[r,c+1],[r+f,c]]) {
+      if (rr < 0 || rr > 8 || cc < 0 || cc > 8) continue;
+      const p = bd[rr * 9 + cc];
+      if (p && (p >> 4) === by) {
+        const cd = p & 15;
+        if (cd === 5 || cd === 9 || cd === 10) return true;
+      }
+    }
+    // 玉（8方向）
+    for (const [rr, cc] of [[r-f,c-1],[r-f,c],[r-f,c+1],[r,c-1],[r,c+1],[r+f,c],[r+f,c-1],[r+f,c+1]]) {
+      if (rr < 0 || rr > 8 || cc < 0 || cc > 8) continue;
+      const p = bd[rr * 9 + cc];
+      if (p && (p >> 4) === by && (p & 15) === 8) return true;
+    }
+    // 角/馬: 斜め（角も馬も斜めに効く）
+    for (const [dr, dc] of DIAG_DIRS) {
+      let rr = r + dr, cc = c + dc;
+      while (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8) {
+        const p = bd[rr * 9 + cc];
+        if (p) { if ((p >> 4) === by) { const cd = p & 15; if (cd === 6 || cd === 11) return true; } break; }
+        rr += dr; cc += dc;
+      }
+    }
+    // 馬の隣接（縦横）
+    for (const [rr, cc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]) {
+      if (rr < 0 || rr > 8 || cc < 0 || cc > 8) continue;
+      const p = bd[rr * 9 + cc];
+      if (p && (p >> 4) === by && (p & 15) === 11) return true;
+    }
+    // 飛/竜: 縦横（飛も竜も縦横に効く）
+    for (const [dr, dc] of ORTH_DIRS) {
+      let rr = r + dr, cc = c + dc;
+      while (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8) {
+        const p = bd[rr * 9 + cc];
+        if (p) { if ((p >> 4) === by) { const cd = p & 15; if (cd === 7 || cd === 12) return true; } break; }
+        rr += dr; cc += dc;
+      }
+    }
+    // 竜の隣接（斜め）
+    for (const [rr, cc] of [[r-1,c-1],[r-1,c+1],[r+1,c-1],[r+1,c+1]]) {
+      if (rr < 0 || rr > 8 || cc < 0 || cc > 8) continue;
+      const p = bd[rr * 9 + cc];
+      if (p && (p >> 4) === by && (p & 15) === 12) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 疑似手を生成して buf に詰め、件数を返す。
+   * @param {number} ply @param {boolean} capturesOnly @param {number} ttMove
+   * @returns {number}
+   */
+  genMoves(ply, capturesOnly, ttMove) {
+    const bd = this.bd, side = this.side;
+    const f = side === SENTE ? -1 : 1;
+    const buf = this.mbuf[ply], sc = this.sbuf[ply];
+    let n = 0;
+    // 二歩検出用の自歩列マスク
+    let pawnMask = 0;
+    for (let sq = 0; sq < 81; sq++) {
+      const p = bd[sq];
+      if (p && (p >> 4) === side && (p & 15) === 1) pawnMask |= 1 << (sq % 9);
+    }
+    const addStep = (r, c, code, tr, tc) => {
+      if (n >= 1020) return; // ★防御: バッファ(MB=1024)溢れ防止
+      if (tr < 0 || tr > 8 || tc < 0 || tc > 8) return;
+      const to = tr * 9 + tc;
+      const tp = bd[to];
+      if (tp && (tp >> 4) === side) return;
+      if (capturesOnly && !tp) return;
+      const from = r * 9 + c;
+      const s2 = tp ? 1000 + PIECE_VAL[tp & 15] * 16 - PIECE_VAL[code] : 500;
+      const fwd = (tr - r) * f;
+      const zone = side === SENTE ? (tr <= 2 || r <= 2) : (tr >= 6 || r >= 6);
+      const canPromo = (code >= 1 && code <= 4) || code === 6 || code === 7;
+      const forced = code <= 3 && tr === (side === SENTE ? 0 : 8);
+      if (forced) {
+        buf[n] = from | (to << 7) | (1 << 15); sc[n] = s2 + 40; n++;
+      } else if (canPromo && fwd >= 0 && zone) {
+        buf[n] = from | (to << 7) | (1 << 15); sc[n] = s2 + 30; n++;
+        buf[n] = from | (to << 7); sc[n] = s2; n++;
+      } else {
+        buf[n] = from | (to << 7); sc[n] = s2; n++;
+      }
+    };
+    for (let sq = 0; sq < 81; sq++) {
+      const p = bd[sq];
+      if (!p || (p >> 4) !== side) continue;
+      const code = p & 15;
+      const r = (sq / 9) | 0, c = sq % 9;
+      switch (code) {
+        case 1: addStep(r, c, code, r + f, c); break;
+        case 2: {
+          let rr = r + f;
+          while (rr >= 0 && rr <= 8 && !bd[rr * 9 + c]) { addStep(r, c, code, rr, c); rr += f; }
+          if (rr >= 0 && rr <= 8 && bd[rr * 9 + c]) addStep(r, c, code, rr, c);
+          break;
+        }
+        case 3: addStep(r, c, code, r + 2 * f, c - 1); addStep(r, c, code, r + 2 * f, c + 1); break;
+        case 4:
+          addStep(r, c, code, r + f, c - 1); addStep(r, c, code, r + f, c); addStep(r, c, code, r + f, c + 1);
+          addStep(r, c, code, r - f, c - 1); addStep(r, c, code, r - f, c + 1);
+          break;
+        case 5: case 9: case 10:
+          for (const [dr, dc] of [[f,-1],[f,0],[f,1],[0,-1],[0,1],[-f,0]]) addStep(r, c, code, r + dr, c + dc);
+          break;
+        case 6: case 11: {
+          for (const [dr, dc] of DIAG_DIRS) {
+            let rr = r + dr, cc = c + dc;
+            while (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8 && !bd[rr * 9 + cc]) { addStep(r, c, code, rr, cc); rr += dr; cc += dc; }
+            if (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8 && bd[rr * 9 + cc]) addStep(r, c, code, rr, cc);
+          }
+          if (code === 11) for (const [dr, dc] of ORTH_DIRS) addStep(r, c, code, r + dr, c + dc);
+          break;
+        }
+        case 7: case 12: {
+          for (const [dr, dc] of ORTH_DIRS) {
+            let rr = r + dr, cc = c + dc;
+            while (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8 && !bd[rr * 9 + cc]) { addStep(r, c, code, rr, cc); rr += dr; cc += dc; }
+            if (rr >= 0 && rr <= 8 && cc >= 0 && cc <= 8 && bd[rr * 9 + cc]) addStep(r, c, code, rr, cc);
+          }
+          if (code === 12) for (const [dr, dc] of DIAG_DIRS) addStep(r, c, code, r + dr, c + dc);
+          break;
+        }
+        case 8:
+          for (const [dr, dc] of DIAG_DIRS) addStep(r, c, code, r + dr, c + dc);
+          for (const [dr, dc] of ORTH_DIRS) addStep(r, c, code, r + dr, c + dc);
+          break;
+      }
+    }
+    // 打ち
+    if (!capturesOnly) {
+      const front = side === SENTE ? 0 : 8, front2 = side === SENTE ? 1 : 7;
+      for (let code = 1; code <= 7; code++) {
+        const lt = CODE_LETTER[code];
+        if (this.hands[side][lt] <= 0) continue;
+        for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+          const to = r * 9 + c;
+          if (bd[to]) continue;
+          if ((code === 1 || code === 2) && r === front) continue;
+          if ((code === 3 || code === 4) && (r === front || r === front2)) continue;
+          if (code === 1 && (pawnMask & (1 << c))) continue; // 二歩
+          buf[n] = (81 + code) | (to << 7) | (1 << 14); sc[n] = 450; n++;
+        }
+      }
+    }
+    // スコア降順に整列（挿入ソート）
+    for (let i = 1; i < n; i++) {
+      const mb = buf[i], sb = sc[i];
+      let j = i - 1;
+      while (j >= 0 && sc[j] < sb) { sc[j + 1] = sc[j]; buf[j + 1] = buf[j]; j--; }
+      sc[j + 1] = sb; buf[j + 1] = mb;
+    }
+    // 置換表手を先頭へ
+    if (ttMove && n > 1) {
+      for (let i = 1; i < n; i++) {
+        if (buf[i] === ttMove) {
+          const mb = buf[i], sb = sc[i];
+          buf[i] = buf[0]; sc[i] = sc[0];
+          buf[0] = mb; sc[0] = sb;
+          break;
+        }
+      }
+    }
+    return n;
+  }
+
+  /** 局面評価（me視点）。 @param {number} me @returns {number} */
+  evaluate(me) {
+    const bd = this.bd;
+    let v = 0;
+    for (let sq = 0; sq < 81; sq++) {
+      const p = bd[sq];
+      if (!p) continue;
+      const s = p >> 4, code = p & 15;
+      const r = (sq / 9) | 0;
+      const adv = s === SENTE ? 8 - r : r; // ★修正: 反転していた（後退を優遇）。0=自最奥段, 8=敵最奥段
+      let val = PIECE_VAL[code];
+      switch (code) {
+        case 1: val += adv * 5; break;   // 歩: 前進に加点
+        case 2: val += adv * 3; break;   // 香
+        case 3: val += adv * 6; break;   // 桂
+        case 4: val += adv * 2; break;   // 銀
+        case 6: val += adv * 3; break;   // 角
+        case 7: val += adv * 5; break;   // 飛
+        case 8: {                        // 玉: 玉城里に加点
+          const homeR = s === SENTE ? 8 : 0;
+          const c0 = sq % 9;
+          val -= Math.abs(r - homeR) * 6 + Math.abs(c0 - 4) * 2;
+          break;
+        }
+      }
+      v += (s === me) ? val : -val;
+    }
+    for (const lt of HAND_ORDER) {
+      v += (this.hands[me][lt] - this.hands[1 - me][lt]) * HAND_VAL[lt];
+    }
+    // 玉への接近（攻撃的指し手に加点）
+    const mk = this.kingSq[me], ek = this.kingSq[1 - me];
+    if (ek >= 0) {
+      const ekR = (ek / 9) | 0, ekC = ek % 9;
+      for (let sq = 0; sq < 81; sq++) {
+        const p = bd[sq];
+        if (!p || (p >> 4) !== me || (p & 15) === 8) continue;
+        const d = Math.max(Math.abs(((sq / 9) | 0) - ekR), Math.abs((sq % 9) - ekC));
+        if (d <= 3) v += (4 - d) * 4;
+      }
+    }
+    if (mk >= 0) {
+      const mkR = (mk / 9) | 0, mkC = mk % 9;
+      for (let sq = 0; sq < 81; sq++) {
+        const p = bd[sq];
+        if (!p || (p >> 4) === me || (p & 15) === 8) continue;
+        const d = Math.max(Math.abs(((sq / 9) | 0) - mkR), Math.abs((sq % 9) - mkC));
+        if (d <= 3) v -= (4 - d) * 4;
+      }
+    }
+    // 玉の安全
+    if (mk >= 0 && this.isAttacked(mk, 1 - me)) v -= 70;
+    return v;
+  }
+
+  /** α-β法本体。 @returns {number} */
+  negamax(depth, alpha, beta, ply) {
+    if (this.aborted) return 0;
+    if (((++this.nodes) & 255) === 0 && performance.now() > this.deadline) {
+      this.aborted = true; return 0;
+    }
+    const key = this.zHi * 67108864 + this.zLo;
+    let ttMove = 0;
+    const tt = this.tt.get(key);
+    if (tt) {
+      ttMove = tt.m;
+      if (tt.d >= depth) {
+        if (tt.f === 0) return tt.s;
+        if (tt.f === 1 && tt.s <= alpha) return tt.s;
+        if (tt.f === 2 && tt.s >= beta) return tt.s;
+      }
+    }
+    if (depth <= 0) return this.quiescence(alpha, beta, ply);
+    const alpha0 = alpha;
+    const n = this.genMoves(ply, false, ttMove);
+    const buf = this.mbuf[ply];
+    let legal = 0, best = -SEARCH_INF, bestM = 0;
+    for (let i = 0; i < n; i++) {
+      const m = buf[i];
+      this.make(m, ply);
+      const kSq = this.kingSq[1 - this.side];
+      if (kSq < 0 || this.isAttacked(kSq, this.side)) { this.unmake(m, ply); continue; }
+      legal++;
+      const s = -this.negamax(depth - 1, -beta, -alpha, ply + 1);
+      this.unmake(m, ply);
+      if (this.aborted) return best > -SEARCH_INF ? best : 0;
+      if (s > best) { best = s; bestM = m; }
+      if (s > alpha) alpha = s;
+      if (alpha >= beta) break;
+    }
+    if (legal === 0) return -MATE + ply; // 合法手ゼロ＝詰み
+    const flag = best <= alpha0 ? 1 : (best >= beta ? 2 : 0);
+    this.tt.set(key, { d: depth, s: best, m: bestM, f: flag });
     return best;
+  }
+
+  /** 静寂探索: 取り駒の応酬のみ。 @returns {number} */
+  quiescence(alpha, beta, ply) {
+    if (this.aborted) return 0;
+    // ★修正: 静寂探索にノード数と時間予算チェックを追加（旧コードはこの箇所では
+    //   deadline を確認せず、長い取り合いで時間予算が効かなくなる事があった）。
+    if ((++this.nodes & 255) === 0 && performance.now() > this.deadline) { this.aborted = true; return 0; }
+    if (ply >= 40) return this.evaluate(this.side);
+    const stand = this.evaluate(this.side);
+    if (stand >= beta) return beta;
+    if (stand > alpha) alpha = stand;
+    const n = this.genMoves(ply, true, 0);
+    const buf = this.mbuf[ply];
+    for (let i = 0; i < n; i++) {
+      const m = buf[i];
+      this.make(m, ply);
+      const kSq = this.kingSq[1 - this.side];
+      if (kSq < 0 || this.isAttacked(kSq, this.side)) { this.unmake(m, ply); continue; }
+      const s = -this.quiescence(-beta, -alpha, ply + 1);
+      this.unmake(m, ply);
+      if (this.aborted) return alpha;
+      if (s >= beta) return beta;
+      if (s > alpha) alpha = s;
+    }
+    return alpha;
+  }
+
+  /** 実合法手（実玉安全チェック済み）を列挙。 @returns {number[]} */
+  legalRootList() {
+    const n = this.genMoves(0, false, 0);
+    const buf = this.mbuf[0];
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      // ★修正: 打ち含め手数が多い終盤で時間予算を超過しないようチェック
+      if ((i & 63) === 0 && performance.now() > this.deadline) { this.aborted = true; break; }
+      const m = buf[i];
+      this.make(m, 0);
+      const mover = 1 - this.side;
+      const kSq = this.kingSq[mover];
+      const ok = kSq >= 0 && !this.isAttacked(kSq, this.side);
+      this.unmake(m, 0);
+      if (ok) out.push(m);
+    }
+    return out;
+  }
+
+  /**
+   * 反復深化で最善手を探索する。
+   * @param {GameState} state @param {number} maxDepth @param {number} timeMs
+   * @returns {Array<{m:number,s:number}>} スコア降順
+   */
+  search(state, maxDepth, timeMs) {
+    this.load(state);
+    this.deadline = performance.now() + timeMs;
+    this.aborted = false;
+    this.nodes = 0;
+    if (this.tt.size > 200000) this.tt.clear();
+    let roots = this.legalRootList();
+    if (!roots.length) return [];
+    let scored = [];
+    for (let depth = 1; depth <= maxDepth; depth++) {
+      let alpha = -SEARCH_INF;
+      const next = [];
+      for (const m of roots) {
+        // ★修正: 各根手の探索前に時間予算を確認（終盤の大量打ちで超過しないように）
+        if (performance.now() > this.deadline) { this.aborted = true; break; }
+        this.make(m, 0);
+        const s = -this.negamax(depth - 1, -SEARCH_INF, -alpha, 1);
+        this.unmake(m, 0);
+        if (this.aborted) break;
+        // ★修正: 「改善した」手だけを候補に残す。子窓 (-INF, -alpha) で fail-high
+        //   した手は境界スコア（≤alpha）を返すが、これにランダムジッターを足すと
+        //   真の善手に上回って選ばれる事があった（回帰テストT9: 飛車取りの代わりに
+        //   玉が指された）。境界スコアの手は現在の善手より良くなり得ないため除外。
+        if (s > alpha) {
+          next.push({ m, s: s + (Math.random() * 2 - 1) * 2 });
+          alpha = s;
+        }
+      }
+      if (!next.length) break;
+      next.sort((a, b) => b.s - a.s);
+      // ★修正: 反復深化の途中終了（タイムアウト）で部分結果を確定しない。
+      //   旧コードは途中終了でも scored を上書きし、未探索の指し手を候補から消していた。
+      if (!this.aborted || !scored.length) { scored = next; roots = next.map(x => x.m); }
+      if (this.aborted) break;
+      if (Math.abs(scored[0].s) >= MATE - 100) break; // 詰み読み確定
+      if (performance.now() > this.deadline) break;
+    }
+    return scored.length ? scored : [{ m: roots[0], s: 0 }];
+  }
+
+  /** 内部手 → {mv, promo} 変換。 @param {number} m */
+  toMove(m) {
+    const to = (m >> 7) & 0x7F;
+    const tr = (to / 9) | 0, tc = to % 9;
+    if (m & 0x4000) {
+      const code = (m & 0x7F) - 81;
+      return { mv: { drop: { t: CODE_LETTER[code] }, tr, tc }, promo: false };
+    }
+    const from = m & 0x7F;
+    return { mv: { fr: (from / 9) | 0, fc: from % 9, tr, tc }, promo: !!(m & 0x8000) };
+  }
+}
+
+const AI_LEVELS = {
+  easy:   { depth: 2, time: 250 },
+  normal: { depth: 6, time: 900 },
+  strong: { depth: 9, time: 1600 },
+};
+
+/* =====================================================================
+ * ShogiAI: SearchEngine のラッパー（レベル設定・打ち歩詰め補正）
+ * ===================================================================== */
+class ShogiAI {
+  /** @param {Rules} rules */
+  constructor(rules) { this.rules = rules; this.engine = new SearchEngine(); }
+  /**
+   * 最善手を返す。
+   * @param {GameState} state @param {string} [level]
+   * @returns {{mv:object,promo:boolean}|null}
+   */
+  bestMove(state, level = 'normal') {
+    const cfg = AI_LEVELS[level] || AI_LEVELS.normal;
+    const list = this.engine.search(state, cfg.depth, cfg.time);
+    for (const { m } of list) {
+      const conv = this.engine.toMove(m);
+      // エンジンは打ち歩詰めをチェックしないため Rules で補正する
+      if (conv.mv.drop && conv.mv.drop.t === 'P') {
+        const ok = this.rules.legalDrops(state, state.turn, 'P')
+          .some(d => d.tr === conv.mv.tr && d.tc === conv.mv.tc);
+        if (!ok) continue;
+      }
+      return conv;
+    }
+    // ★新規: 上位候補が全て非法な歩打ちだった場合は、最善の非歩打ち手にフォールバック
+    //   （AIが指さずに手番が滞留するフリーズ対策）
+    for (const { m } of list) {
+      const conv = this.engine.toMove(m);
+      if (!(conv.mv.drop && conv.mv.drop.t === 'P')) return conv;
+    }
+    return null;
   }
 }
 
@@ -976,6 +1673,9 @@ class ShogiApp {
     this.dropSel = null; this.dropTargets = [];
     this.hoverPreview = null; this.panelSwapped = false;
     this.gameOver = false; this.aiThinking = false;
+    // ★修正A: aiGen未初期化だと ++undefined で NaN になり、AIコールバックの世代検査が
+    //   常に不一致（NaN !== NaN）となりAIが必ず中断していた
+    this.aiGen = 0; this.aiTimer = null; this.aiLevel = 'normal';
     this.autoPromote = false; this.mode = 'human';
     this.snapshots = []; this.positions = []; this.logList = [];
     this.boardRotTarget = 0; this.pendingPromo = null;
@@ -1001,7 +1701,8 @@ class ShogiApp {
 
   /* ---------- Three.js ---------- */
   initThree() {
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    // ★修正: preserveDrawingBuffer で PNG保存（スクリーンショット）が動作するように
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
@@ -1019,7 +1720,16 @@ class ShogiApp {
     this.controls.enableDamping = true;
     this.controls.minDistance = 5; this.controls.maxDistance = 26;
     this.controls.maxPolarAngle = Math.PI / 2.25; this.controls.minPolarAngle = 0.12;
+    // ★修正: タッチ端末では1本指ドラッグは駒操作専用とし、
+    //   カメラは2本指（ピンチ＋回転）のみで操作させる。
+    // ★修正C: coarse がどこでも代入されておらず上記設定がデッドコードだった → 検出を追加
+    this.coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    if (this.coarse) {
+      this.controls.touches.ONE = -1; // 1本指回転を無効化
+      this.controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+    }
     this.controls.update();
+    this.resetCamera(); // ★新規: 縦画面対応の初期カメラ配置
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
     const dir = new THREE.DirectionalLight(0xfff2dd, 1.25);
@@ -1046,6 +1756,7 @@ class ShogiApp {
     el.addEventListener('pointerdown', e => { this.downPos = { x: e.clientX, y: e.clientY }; });
     el.addEventListener('pointerup', e => this.onPointerUp(e));
     el.addEventListener('pointermove', e => this.onPointerMove(e));
+    el.addEventListener('contextmenu', e => e.preventDefault()); // ★新規: タッチの長押しメニュー抑止
   }
   onResize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -1054,7 +1765,9 @@ class ShogiApp {
   }
   /** 毎フレーム: コントロール・盤回転・時間制・描画 */
   animate() {
-    const dt = this._clk.getDelta();
+    // ★修正D: dtをクランプ（タブ非表示中のhugeなdeltaで時計が一括減算され
+    //   復帰した瞬間に時間切れ扱いになるのを防ぐ）
+    const dt = Math.min(this._clk.getDelta(), 0.25);
     this.controls.update();
     const cur = this.boardGroup.rotation.y, diff = this.boardRotTarget - cur;
     if (Math.abs(diff) > 0.001) this.boardGroup.rotation.y = cur + diff * 0.1;
@@ -1123,8 +1836,11 @@ class ShogiApp {
     if (!this.downPos) return;
     const dx = e.clientX - this.downPos.x, dy = e.clientY - this.downPos.y;
     this.downPos = null;
-    if (dx * dx + dy * dy > CFG.DRINK) return;
+    // ★修正: タッチは指の震え・微動対策で許容誤差を広く取る（14px相当）
+    const tol = e.pointerType === 'mouse' ? CFG.DRINK : 196;
+    if (dx * dx + dy * dy > tol) return;
     if (this.gameOver || this.aiThinking || this.pendingPromo) return;
+    if (this.mode !== 'human' && this.state.turn === this.aiSide()) return;
     const hit = this.pickPiece(e);
     if (hit) {
       const p = this.state.board[hit.r][hit.c];
@@ -1137,13 +1853,20 @@ class ShogiApp {
     if (!cell) { this.clearSelection(); return; }
     if (this.selected && this.legalTargets.some(m => m.tr === cell.r && m.tc === cell.c)) this.tryMoveTo(cell.r, cell.c);
     else if (this.dropSel) this.tryDropTo(cell.r, cell.c);
-    else this.clearSelection();
+    else {
+      // ★修正: 駒メッシュのヒットを逃しても、マスに手番側の駒があれば選択する
+      //   （スマホでの押しやすさ対策）
+      const p = this.state.board[cell.r][cell.c];
+      if (p && p.o === this.state.turn) this.selectFrom(cell.r, cell.c);
+      else this.clearSelection();
+    }
   }
   /**
    * ホバー: 自駒=青プレビュー、敵駒=橙プレビュー、自駒は発光。
    * @param {PointerEvent} e
    */
   onPointerMove(e) {
+    if (e.pointerType !== 'mouse') return; // ★修正: タッチドラッグ中はプレビュー計算をしない
     const hit = this.pickPiece(e);
     let own = null, opp = null;
     if (hit) {
@@ -1207,6 +1930,9 @@ class ShogiApp {
   tryMoveTo(tr, tc) {
     const mv = this.legalTargets.find(m => m.tr === tr && m.tc === tc);
     if (!mv) return;
+    // ★修正: 強制成り（詰み段到达等）はダイアログを出さず即成る
+    const piece = this.state.board[mv.fr][mv.fc];
+    if (Rules.forcedPromo(piece, tr)) { this.doApply(mv, true); return; }
     if (this.rules.canPromoteMove(this.state, mv)) {
       if (this.autoPromote) { this.doApply(mv, true); return; }
       this.pendingPromo = mv;
@@ -1272,24 +1998,79 @@ class ShogiApp {
     } else this.hideBanner();
 
     if (document.getElementById('chkFlip').checked) this.flipBoard();
-    if (this.mode === 'ai' && this.state.turn === GOTE && !this.gameOver) this.scheduleAI();
+    // ★新規: 最終指し手・王手マークの表示更新
+    this.lastMove = mv.drop ? { drop: true, tr: mv.tr, tc: mv.tc } : { fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc };
+    this.board3d.setLastMove(this.lastMove);
+    this.refreshCheckMark();
+    // ★修正: ai2モード（AI先手）にも対応
+    if (this.mode !== 'human' && this.state.turn === this.aiSide() && !this.gameOver) this.scheduleAI();
   }
 
   /* ---------- AI ---------- */
+  /** 現モードでのAI側を返す。 @returns {number} */
+  aiSide() { return this.mode === 'ai2' ? SENTE : GOTE; }
+  /** 現モードでの人間側を返す。 @returns {number} */
+  humanSide() { return this.mode === 'ai2' ? GOTE : SENTE; }
+  /** ★修正: 保留中のAI思考を確実に取り消す（世代カウンター＋clearTimeout）。 */
+  cancelAI() {
+    this.aiGen++;
+    if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    this.aiThinking = false;
+  }
   scheduleAI() {
     this.aiThinking = true;
     this.showBanner(t('bAI'), 0x455a70);
     this.updateHUD();
-    setTimeout(() => {
+    // ★修正: レース対策 — 世代番号で古いタイマーを無効化し、
+    //   コールバック時点でも gameOver／モードを再確認する。
+    const gen = ++this.aiGen;
+    if (this.aiTimer) clearTimeout(this.aiTimer);
+    this.aiTimer = setTimeout(() => {
+      this.aiTimer = null;
+      if (gen !== this.aiGen || this.gameOver || this.mode === 'human') {
+        this.aiThinking = false; this.updateHUD(); return;
+      }
       try {
-        const res = this.ai.bestMove(this.state);
+        // ★修正: engine が手を返さない/例外の場合でも Rules ベースのフォールバック手で
+        //   進行させ、フリーズ（「AI思考中」のまま停止）をなくす。
+        const res = this.ai.bestMove(this.state, this.aiLevel) || this.fallbackMove();
         this.aiThinking = false;
+        if (gen !== this.aiGen || this.gameOver) { this.updateHUD(); return; }
         if (res) this.doApply(res.mv, res.promo);
+        else { this.hideBanner(); this.updateHUD(); }
       } catch (err) {
         console.error('AI失敗:', err);
-        this.aiThinking = false; this.updateHUD();
+        this.aiThinking = false;
+        let fb = null;
+        try { fb = this.fallbackMove(); } catch (e2) { /* noop */ }
+        if (fb && !this.gameOver && gen === this.aiGen) this.doApply(fb.mv, fb.promo);
+        else { this.hideBanner(); this.updateHUD(); }
       }
     }, 450);
+  }
+  /** ★新規: フォールバック手。engine が手を返さなかった場合に Rules の合法手を1つ返す。 */
+  fallbackMove() {
+    const st = this.state, o = st.turn;
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const p = st.board[r][c];
+      if (p && p.o === o) {
+        const ms = this.rules.legalMovesFrom(st, r, c);
+        if (ms.length) return { mv: ms[(Math.random() * ms.length) | 0], promo: false };
+      }
+    }
+    for (const tp of HAND_ORDER) {
+      if ((st.hands[o][tp] || 0) <= 0) continue;
+      const ms = this.rules.legalDrops(st, o, tp);
+      if (ms.length) return { mv: ms[(Math.random() * ms.length) | 0], promo: false };
+    }
+    return null;
+  }
+  /** ★新規: 王手されている玉のマークを反映する。 */
+  refreshCheckMark() {
+    if (!this.gameOver && this.rules.isInCheck(this.state)) {
+      const k = this.rules.findKing(this.state.board, this.state.turn);
+      this.board3d.setCheckMark(k);
+    } else this.board3d.setCheckMark(null);
   }
 
   /* ---------- 履歴 ---------- */
@@ -1300,12 +2081,17 @@ class ShogiApp {
       moveCount: this.state.moveCount,
       posLen: this.positions.length, logLen: this.logList.length,
       clock: [...this.clock],
+      // ★新規: 盤の向き・パネル配置・最終指し手も保存
+      rot: this.boardRotTarget, panels: this.panelSwapped,
+      lastMove: this.lastMove ? { ...this.lastMove } : null,
     });
   }
   undo() {
     if (!this.snapshots.length) return;
+    this.cancelAI(); // ★修正: AI思考中は待機を中断して戻す
     this.restoreSnapshot(this.snapshots.pop());
-    if (this.mode === 'ai' && this.state.turn !== SENTE && this.snapshots.length) this.restoreSnapshot(this.snapshots.pop());
+    // ★修正: AIモードでは人間の番に戻るまで戻す（ai2対応）
+    if (this.mode !== 'human' && this.state.turn !== this.humanSide() && this.snapshots.length) this.restoreSnapshot(this.snapshots.pop());
   }
   /** @param {object} snap */
   restoreSnapshot(snap) {
@@ -1318,6 +2104,12 @@ class ShogiApp {
     this.logList.length = snap.logLen;
     this.gameOver = false; this.aiThinking = false; this.pendingPromo = null;
     document.getElementById('promoModal').style.display = 'none';
+    // ★新規: 盤の向き・パネル配置・最終指し手表示を復元
+    if (snap.rot !== undefined) this.boardRotTarget = snap.rot;
+    this.panelSwapped = !!snap.panels;
+    this.applyHandPanelSide();
+    this.lastMove = snap.lastMove ? { ...snap.lastMove } : null;
+    this.board3d.setLastMove(this.lastMove);
     this.clearSelection();
     this.rebuildLog();
     this.board3d.syncPieces(this.state);
@@ -1326,11 +2118,18 @@ class ShogiApp {
     this.updateHUD();
     this.updateClockDisplay();
     this.hideBanner();
+    this.refreshCheckMark();
   }
   restart() {
+    this.cancelAI(); // ★修正: 保留中のAI思考を取り消す
     this.state = new GameState();
     this.snapshots = []; this.positions = [this.state.positionKey()]; this.logList = [];
     this.gameOver = false; this.aiThinking = false; this.pendingPromo = null;
+    // ★新規: 盤の向き・最終指し手表示を初期化
+    this.boardRotTarget = 0; this.panelSwapped = false;
+    this.applyHandPanelSide();
+    this.lastMove = null;
+    this.board3d.setLastMove(null); this.board3d.setCheckMark(null);
     document.getElementById('promoModal').style.display = 'none';
     this.restartClocks();
     this.clearSelection();
@@ -1340,7 +2139,8 @@ class ShogiApp {
     this.hoverGroup = null;
     this.updateHUD();
     this.hideBanner();
-    if (this.mode === 'ai' && this.state.turn === GOTE) this.scheduleAI();
+    // ★修正: ai2モードではAI（先手）から指す
+    if (this.mode !== 'human' && this.state.turn === this.aiSide()) this.scheduleAI();
   }
 
   /* ---------- カメラ・盤・保存 ---------- */
@@ -1355,7 +2155,9 @@ class ShogiApp {
     pG.className = 'hand-panel ' + (this.panelSwapped ? 'left' : 'right');
   }
   resetCamera() {
-    this.camera.position.set(0, 9, 10);
+    // ★新規: 縦画面（スマホ）では盤面全体が収まるようカメラを後ろに下げる
+    const k = (window.innerHeight > window.innerWidth) ? 1.28 : 1;
+    this.camera.position.set(0, 9 * k, 10 * k);
     this.controls.target.set(0, 0, 0.4);
     this.controls.update();
   }
@@ -1396,11 +2198,13 @@ class ShogiApp {
       lines.push('--------------------------------');
       this.logList.forEach((nm, i) => lines.push(`${i + 1}. ${nm}`));
       const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = 'kifu.txt';
       a.click();
-      URL.revokeObjectURL(a.href);
+      // ★修正: 即時revokeだとダウンロードが中断する場合があるため遅延させる
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (err) {
       console.error('棋譜出力失敗:', err);
     }
@@ -1421,13 +2225,18 @@ class ShogiApp {
     });
     document.getElementById('modeSelect').addEventListener('change', e => { this.mode = e.target.value; this.restart(); });
     document.getElementById('timeSelect').addEventListener('change', e => { this.timeKey = e.target.value; this.restart(); });
+    document.getElementById('levelSelect').addEventListener('change', e => { this.aiLevel = e.target.value; });
     document.getElementById('langSelect').addEventListener('change', e => { LANG = e.target.value; this.applyI18n(); });
     document.getElementById('btnPromote').addEventListener('click', () => {
       document.getElementById('promoModal').style.display = 'none';
+      // ★修正: 対話中に時間切れ等で終了済みなら着手しない
+      if (this.gameOver) { this.pendingPromo = null; this.updateHUD(); return; }
       if (this.pendingPromo) { const mv = this.pendingPromo; this.pendingPromo = null; this.doApply(mv, true); }
     });
     document.getElementById('btnNoPromote').addEventListener('click', () => {
       document.getElementById('promoModal').style.display = 'none';
+      // ★修正: 同上
+      if (this.gameOver) { this.pendingPromo = null; this.updateHUD(); return; }
       if (this.pendingPromo) { const mv = this.pendingPromo; this.pendingPromo = null; this.doApply(mv, false); }
     });
     // ルールモーダル
@@ -1453,6 +2262,7 @@ class ShogiApp {
   applyI18n() {
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.getElementById('btnAuto').textContent = t('btnAuto', { state: this.autoPromote ? t('on') : t('off') });
+    if (this.board3d) this.board3d.syncTrays(this.state); // ★新規: 言語変更を3D駒台ラベルに反映
     this.updateHUD();
     this.updateClockDisplay();
   }
@@ -1466,7 +2276,7 @@ class ShogiApp {
    */
   onHandClick(owner, tp) {
     if (this.gameOver || this.aiThinking) return;
-    if (this.mode === 'ai' && owner !== SENTE) return;
+    if (this.mode !== 'human' && owner !== this.humanSide()) return; // ★修正: ai2（人間=後手）対応
     if (owner !== this.state.turn) {
       this.showToast(t('tNotTurn', { side: this.state.turn === SENTE ? t('sideSente') : t('sideGote') }));
       return;
@@ -1550,7 +2360,7 @@ try {
 /* =====================================================================
  * 既知の制限
  * ・二歩は「筋に同主歩があれば禁止」の簡易版。打ち駒の王手効きは未考慮。
- * ・AIは深さ2。置換表・動的手順なし。
+ * ・AIは反復深化α-β＋置換表＋静寂探索（レベルはUIで選択可）。探索はメインスレッド実行のため思考中は短いカクつく。
  * ・スクリーンショットは盤反転状態を一時的に正規姿勢に戻す。
  * ・3D駒台の左右（先手=左）は盤反転で回り込むが、ラベルで識別可能。
  * ===================================================================== */
